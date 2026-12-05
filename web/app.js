@@ -12,7 +12,7 @@ import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 import { chStatus, teilnimmt, sieger, msVonZeit } from './challenge.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.6.0';
+export const VERSION = '1.6.1';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
@@ -461,12 +461,12 @@ function chPopup() {
     const sg = sieger(c);
     const was = art === 'vorbei' ? (sg.length ? (c.art === 'gemeinsam' ? 'Geschafft – alle haben gewonnen!' : 'Sieger: ' + sg.map((id) => esc(S.teams[id]?.name ?? c.stand?.[id]?.name)).join(', ')) : 'Leider kein Sieger.')
       : st === 'demnaechst' ? `Start ${tagZeit(msVonZeit(c.start))}` : `Läuft bis ${tagZeit(msVonZeit(c.ende))}`;
-    return `<li><span>${CH_ICON[c.art]}</span><span><b>${esc(c.titel)}</b><br>${esc(chBeschreibung(c))}<br><span class="small">${was}</span>
+    return `<li><span>${CH_ICON[c.art]}</span><span><b>${esc(c.titel)}</b><br>${n.length === 1 ? esc(chBeschreibung(c)) + '<br>' : ''}<span class="small">${was}</span>
       ${c.preis ? `<br><span class="preis-t">🎁 ${esc(c.preis)}</span>` : ''}</span></li>`;
   }).join('');
   return `<div class="dlg-hg${neu ? ' auf' : ''}"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
   <div class="dlg-em" aria-hidden="true">${kopf[0]}</div><h3 id="dlg-t">${kopf[1]}</h3><ul>${eintraege}</ul>
-  <div class="zwei"><button class="btn out" data-a="ch-zu">Später</button><button class="btn" data-a="ch-zu" data-ziel="chall">Ansehen</button></div></div></div>`;
+  <div class="zwei knopfleiste"><button class="btn out" data-a="ch-zu">Später</button><button class="btn" data-a="ch-zu" data-ziel="chall">Ansehen</button></div></div></div>`;
 }
 
 // ---------- Neue Challenge (Admin) ----------

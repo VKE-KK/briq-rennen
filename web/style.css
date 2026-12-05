@@ -273,3 +273,8 @@ nav .zahl{position:absolute;top:5px;right:calc(50% - 22px);min-width:18px;height
 .haken label{display:flex;align-items:center;gap:8px;margin:0;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);font-weight:500}
 .haken input{width:18px;height:18px;accent-color:var(--wood)}
 [hidden]{display:none !important}
+/* Popup nie höher als der Bildschirm: Inhalt scrollt, Knöpfe bleiben unten sichtbar */
+.dlg{max-height:100%;overflow-y:auto;overscroll-behavior:contain}
+.dlg .knopfleiste{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:12px 18px 18px;background:linear-gradient(180deg,rgba(18,22,36,0),#121624 30%)}
+.dlg ul+.knopfleiste{margin-top:-4px}
+@media (max-height:760px){.dlg-em{font-size:32px}.dlg h3{font-size:24px}.dlg li{font-size:14px;padding:8px 10px}.dlg{gap:10px;padding-top:16px}}
