@@ -1,0 +1,9 @@
+{
+  "name": "Briq-Rennen",
+  "short_name": "Briq-Rennen",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#d9a35f",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

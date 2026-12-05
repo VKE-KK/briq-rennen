@@ -1,0 +1,11 @@
+{
+  "name": "briq-rennen",
+  "private": true,
+  "scripts": {
+    "test": "firebase emulators:exec --only auth,firestore,functions --project demo-briq-rennen \"npm --prefix functions test\"",
+    "emulator": "firebase emulators:start --only auth,firestore,functions,hosting --project demo-briq-rennen"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.0.0"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules/
+*.log
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+# Admin-Schlüssel nie einchecken
+*serviceAccount*.json
+*-adminsdk-*.json
+.env
+.env.*

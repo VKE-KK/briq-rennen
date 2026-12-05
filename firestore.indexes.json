@@ -1,0 +1,37 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "laeufe",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "linie", "order": "ASCENDING" },
+        { "fieldPath": "start", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "laeufe",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "team", "order": "ASCENDING" },
+        { "fieldPath": "start", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "laeufe",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ende", "order": "ASCENDING" },
+        { "fieldPath": "endeGeplant", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "briqs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "linie", "order": "ASCENDING" },
+        { "fieldPath": "zeit", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

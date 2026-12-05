@@ -1,0 +1,51 @@
+rules_version = '2';
+
+// Briq-Rennen – Firestore-Regeln
+//
+// Grundsatz: Die App liest nur. Läufe, Linien und Ranglisten schreiben ausschließlich die Cloud Functions
+// (Admin-SDK, an den Regeln vorbei). Briq-Ereignisse legt nur der IPC der jeweiligen Linie an.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function angemeldet() {
+      return request.auth != null;
+    }
+
+    // Team = Login, zu dem es ein Dokument teams/{uid} gibt (legt tools/admin.mjs an).
+    function istTeam() {
+      return angemeldet()
+        && exists(/databases/$(database)/documents/teams/$(request.auth.uid));
+    }
+
+    match /teams/{uid} {
+      allow read: if istTeam();
+    }
+
+    match /laeufe/{laufId} {
+      allow read: if istTeam();
+    }
+
+    match /linien/{nr} {
+      allow read: if istTeam();
+    }
+
+    match /rangliste/{zeitraum} {
+      allow read: if istTeam();
+    }
+
+    // Briq-Ereignis vom Datenlogger: nur anlegen, nie ändern oder löschen, nur für die eigene Linie
+    // (Custom Claim "ipc" = Liniennummer). Die feste Dokument-ID verhindert doppelte Ereignisse beim Nachsenden.
+    match /briqs/{briqId} {
+      allow create: if angemeldet()
+        && request.auth.token.ipc is int
+        && request.resource.data.keys().hasOnly(['linie', 'zeit'])
+        && request.resource.data.linie == request.auth.token.ipc
+        && request.resource.data.zeit is timestamp
+        && request.resource.data.zeit <= request.time + duration.value(5, 'm')
+        && request.resource.data.zeit >= request.time - duration.value(14, 'd')
+        && briqId.matches('linie' + string(request.auth.token.ipc) + '_[0-9]{13}_[0-9]+');
+    }
+
+    // alles andere: kein Zugriff
+  }
+}
