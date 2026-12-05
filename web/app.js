@@ -11,7 +11,7 @@ import { firebaseConfig, ANMELDE_DOMAIN, REGION } from './config.js';
 import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.3.1';
+export const VERSION = '1.4.0';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
@@ -445,9 +445,10 @@ function render() {
   const abz = S.admin ? '<span class="ava" style="background:linear-gradient(135deg,#ffe08a,#d98327);color:#1a1207">⚙</span>' : ava(S.team.name, S.team.linie);
   const ansicht = [S.admin, S.tab, S.zeitraum, S.modus].join('|'), ein = ansicht !== letzteAnsicht;
   letzteAnsicht = ansicht;
-  app.innerHTML = `<div class="top"><div class="zeile">${LOGO}<span class="small">v${VERSION}${EMU ? ' · Emulator' : ''}${DEMO ? ' · Demo' : ''}</span></div>
-  <div class="zeile"><div class="wer">${abz}<div><b class="num">${esc(kopfName)}</b><span class="small">${esc(kopfInfo)}</span></div></div>
-  <button class="ghost" data-a="abmelden">Abmelden</button></div></div>
+  // Kopf in einer Zeile: Team links, Logo und Abmelden rechts
+  app.innerHTML = `<div class="top"><div class="wer">${abz}<div><b class="num">${esc(kopfName)}</b>
+  <span class="small">${esc(kopfInfo)} · v${VERSION}${EMU ? ' · Emulator' : ''}${DEMO ? ' · Demo' : ''}</span></div></div>
+  ${LOGO}<button class="ghost aus" data-a="abmelden" aria-label="Abmelden" title="Abmelden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg></button></div>
   <main class="${ein ? 'ein' : ''}">${S.tab === 'start' && !S.admin ? meinLauf() : S.tab === 'admin' && S.admin ? einstellungen() : S.tab === 'rang' ? rangliste() : live()}</main>
   <nav>${T.map(([v, ic, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}"><span class="ic" aria-hidden="true">${ic}</span>${l}</button>`).join('')}</nav>`;
   const m = app.querySelector('main'); if (m) m.scrollTop = scroll;
