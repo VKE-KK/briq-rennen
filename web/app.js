@@ -1,4 +1,4 @@
-// Briq-Rennen – Web-App. Liest aus Firestore; Start, Stopp und Verwaltung laufen über Cloud Functions.
+// Briq-Rennen – Web-App. Liest aus Firestore; Start und Verwaltung laufen über Cloud Functions.
 // Admins (Dokument admins/{uid}) sehen statt "Mein Lauf" die Einstellungen.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import { getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, signOut }
@@ -11,7 +11,7 @@ import { firebaseConfig, ANMELDE_DOMAIN, REGION } from './config.js';
 import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
@@ -29,7 +29,6 @@ if (EMU) {
   connectFunctionsEmulator(fn, h, 5001);
 }
 const callStart = httpsCallable(fn, 'starteLauf');
-const callStopp = httpsCallable(fn, 'stoppeLauf');
 const callVerwaltung = httpsCallable(fn, 'verwaltung');
 
 const app = document.getElementById('app');
@@ -189,18 +188,31 @@ function meinLauf() {
     <div><i>🎯</i><b class="num">${i.aktiv ? Math.round(rate * 8) : esc(briqs)}</b><span>${i.aktiv ? 'Prognose 8 h' : 'Ergebnis'}</span></div>
     <div><i>🏆</i><b class="num">${platz}</b><span>Platz heute</span></div></div>`;
     if (i.aktiv) {
-      return kopf + ansporn() + fehlerZeile() + `<button class="btn out" data-a="stopp" ${S.busy ? 'disabled' : ''}>Lauf stoppen</button>
-      <p class="small">Nach 8 h endet der Lauf von selbst, auch ohne Stopp.</p>`;
+      return kopf + ansporn() + fehlerZeile() + `<p class="small" style="text-align:center">Läuft bis ${uhr(msVon(l.endeGeplant))} Uhr. Der Lauf endet von selbst nach 8 h
+      oder wenn ein anderes Team an ${esc(linienName(t.linie))} startet.</p>`;
     }
   } else {
     kopf = `<div class="card aus"><div class="status"><span class="pill">Startklar</span><span>${esc(linienName(t.linie))}</span></div>
     ${ring(0, '<span class="num big">0</span><span>Briqs</span>')}<div class="split"><span>Noch kein Lauf</span><span>8:00 h</span></div></div>`;
   }
-  const warn = fremdAktiv ? `<p class="warn">An ${esc(linienName(t.linie))} läuft noch der Lauf von ${esc(fremd.teamName)}. Dein Start beendet ihn.</p>` : '';
-  const knopf = S.bestaetigen
-    ? `<div class="zwei"><button class="btn out" data-a="abbrechen">Abbrechen</button><button class="btn" data-a="start" ${S.busy ? 'disabled' : ''}>Ja, starten</button></div>`
-    : `<button class="btn los" data-a="${fremdAktiv ? 'fragen' : 'start'}" ${S.busy ? 'disabled' : ''}>🏁 Lauf starten · 8 h</button>`;
-  return kopf + ansporn() + warn + fehlerZeile() + knopf;
+  const warn = fremdAktiv ? `<p class="warn">An ${esc(linienName(t.linie))} läuft noch der Lauf von ${esc(fremd.teamName)}. Euer Start beendet ihn.</p>` : '';
+  return kopf + ansporn() + warn + fehlerZeile() + `<button class="btn los" data-a="fragen" ${S.busy ? 'disabled' : ''}>🏁 Lauf starten · 8 h</button>`;
+}
+
+// Abfrage vor dem Start (Popup). Ein Lauf lässt sich nicht stoppen, deshalb erst nach Bestätigung.
+let dialogNeu = false;
+function startDialog() {
+  const t = S.team, fremd = letzterJeLinie()[t.linie];
+  const fremdAktiv = fremd && fremd.team !== t.uid && laufInfo(fremd).aktiv;
+  const neu = dialogNeu; dialogNeu = false;
+  return `<div class="dlg-hg${neu ? ' auf' : ''}"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+  <div class="dlg-em" aria-hidden="true">🏁</div><h3 id="dlg-t">Lauf jetzt starten?</h3>
+  <ul><li><span>⏱</span><span>Der Lauf dauert <b>8 Stunden</b> – bis etwa ${uhr(Date.now() + LAUFDAUER_MS)} Uhr.</span></li>
+  <li><span>✋</span><span><b>Stoppen ist nicht möglich.</b> Startet erst, wenn ihr wirklich loslegt.</span></li>
+  <li><span>🔄</span><span>Er endet von selbst nach 8 h oder wenn ein anderes Team an ${esc(linienName(t.linie))} startet.</span></li></ul>
+  ${fremdAktiv ? `<p class="warn">${esc(fremd.teamName)} läuft gerade noch (${esc(fremd.briqs ?? 0)} Briqs). Euer Start beendet diesen Lauf.</p>` : ''}
+  <div class="zwei"><button class="btn out" data-a="abbrechen">Abbrechen</button><button class="btn" data-a="start" ${S.busy ? 'disabled' : ''}>Ja, starten</button></div>
+  </div></div>`;
 }
 
 function fehlerZeile() { return S.fehler ? `<p class="fehler" role="alert">${esc(S.fehler)}</p>` : ''; }
@@ -450,7 +462,8 @@ function render() {
   <span class="small">${esc(kopfInfo)} · v${VERSION}${EMU ? ' · Emulator' : ''}${DEMO ? ' · Demo' : ''}</span></div></div>
   ${LOGO}<button class="ghost aus" data-a="abmelden" aria-label="Abmelden" title="Abmelden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg></button></div>
   <main class="${ein ? 'ein' : ''}">${S.tab === 'start' && !S.admin ? meinLauf() : S.tab === 'admin' && S.admin ? einstellungen() : S.tab === 'rang' ? rangliste() : live()}</main>
-  <nav>${T.map(([v, ic, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}"><span class="ic" aria-hidden="true">${ic}</span>${l}</button>`).join('')}</nav>`;
+  <nav>${T.map(([v, ic, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}"><span class="ic" aria-hidden="true">${ic}</span>${l}</button>`).join('')}</nav>
+  ${S.bestaetigen && S.team && S.tab === 'start' ? startDialog() : ''}`;
   const m = app.querySelector('main'); if (m) m.scrollTop = scroll;
   for (const [id, v] of Object.entries(werte)) { const el = document.getElementById(id); if (el) el.value = v; }
   if (fokus) { const el = document.getElementById(fokus); if (el && el.tagName !== 'BUTTON') { el.focus(); try { if (auswahl != null) el.setSelectionRange(auswahl, auswahl); } catch (e) { /* select/number */ } } }
@@ -508,10 +521,9 @@ app.addEventListener('click', (e) => {
   if (d.z) S.zeitraum = d.z;
   if (d.m) S.modus = d.m;
   if (d.a === 'abmelden') { if (DEMO) demo?.abmelden(); else { signOut(auth); return; } }
-  if (d.a === 'fragen') S.bestaetigen = true;
+  if (d.a === 'fragen') { S.bestaetigen = true; dialogNeu = true; }
   if (d.a === 'abbrechen') S.bestaetigen = false;
   if (d.a === 'start') { aufruf(() => (DEMO ? demo.start() : callStart()), true); return; }
-  if (d.a === 'stopp') { aufruf(() => (DEMO ? demo.stopp() : callStopp())); return; }
   render();
 });
 
@@ -522,3 +534,6 @@ let heute = zeitraeume(new Date()).tag;
 setInterval(() => { const t = zeitraeume(new Date()).tag; if (t !== heute && S.user) { heute = t; abonnieren(S.user.uid, S.admin); } }, 60000);
 
 if (DEMO) demo = (await import(`./demo.js?v=${VERSION}`)).starte(S, render);
+
+// Escape schließt die Start-Abfrage
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.bestaetigen) { S.bestaetigen = false; render(); } });

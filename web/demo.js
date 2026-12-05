@@ -80,17 +80,12 @@ export function starte(S, render) {
       const t = Date.now(), me = S.team;
       for (const l of laeufe) {
         if (!l.ende && l.endeGeplant.toMillis() > t && (l.linie === me.linie || l.team === me.uid)) {
-          l.ende = ts(t); l.grund = l.team === me.uid ? 'stopp' : 'abgeloest';
+          if (l.team === me.uid) return; // eigener Lauf läuft schon
+          l.ende = ts(t); l.grund = 'abgeloest';
         }
       }
       laeufe.push({ id: 'demo' + ++nr, team: me.uid, teamName: me.name, linie: me.linie, briqs: 0,
         start: ts(t), endeGeplant: ts(t + LAUFDAUER_MS), ende: null, grund: null });
-      aktualisieren();
-    },
-    async stopp() {
-      const t = Date.now();
-      const l = laeufe.find((x) => x.team === S.team.uid && !x.ende && x.endeGeplant.toMillis() > t);
-      if (l) { l.ende = ts(t); l.grund = 'stopp'; }
       aktualisieren();
     }
   };

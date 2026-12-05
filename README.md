@@ -1,6 +1,6 @@
 # Briq-Rennen
 
-Handy-App für ein Wettrennen zwischen Produktionslinien. Ein Team startet einen Lauf. Nach 8 Stunden, oder früher per Stopp,
+Handy-App für ein Wettrennen zwischen Produktionslinien. Ein Team startet einen Lauf. Nach 8 Stunden, oder wenn ein anderes Team an der Linie startet,
 steht fest, wie viele Briqs seine Linie in dieser Zeit geschafft hat. Ranglisten gibt es für Tag, Woche und Monat, jeweils als
 Summe aller Läufe und als bester Lauf.
 
@@ -9,14 +9,14 @@ Summe aller Läufe und als bester Lauf.
 ```
 Datenlogger an der Linie ──(je Briq ein Ereignis, HTTPS)──> Firestore ──> Cloud Functions (Spiellogik)
                                                                ▲
-                                Web-App (GitHub Pages) ────────┘  liest; Start/Stopp über Functions
+                                Web-App (GitHub Pages) ────────┘  liest; Start über Functions
 ```
 
 | Ordner/Datei | Inhalt |
 |---|---|
 | `web/` | Web-App (HTML/JS ohne Build-Schritt, Firebase Web-SDK vom CDN). Wird von GitHub Pages ausgeliefert. |
 | `web/config.js` | Firebase-Web-Konfiguration (**einmal eintragen**) und Anmelde-Domain |
-| `functions/` | Cloud Functions (Node 22, Region `europe-west3`): `starteLauf`, `stoppeLauf`, `briqEingang`, `schliesseLaeufe` |
+| `functions/` | Cloud Functions (Node 22, Region `europe-west3`): `starteLauf`, `verwaltung`, `briqEingang`, `schliesseLaeufe` |
 | `firestore.rules` | Regeln: Teams lesen nur, IPCs legen nur Briqs ihrer Linie an, alles andere schreiben nur die Functions |
 | `firestore.indexes.json` | benötigte Indizes |
 | `tools/admin.mjs` | Zugänge für Teams und IPCs anlegen, Passwörter setzen, Liste |
@@ -27,7 +27,7 @@ Datenlogger an der Linie ──(je Briq ein Ereignis, HTTPS)──> Firestore �
 
 - **Linien:** stehen nur in Firestore (`linien/{nr}` mit `name`). Eine neue Linie ist ein neues Dokument, die App zeigt sie ohne Änderung.
 - **Teams:** Jedes Team hat einen Login und ist fest einer Linie zugeordnet.
-- **Laufzeit:** Ein Lauf dauert höchstens 8 h ab Start. Ein Stopp ist jederzeit möglich, nach 8 h endet der Lauf von selbst.
+- **Laufzeit:** Ein Lauf dauert höchstens 8 h ab Start. Stoppen ist nicht möglich (Abfrage vor dem Start): Der Lauf endet nach 8 h von selbst oder wenn ein anderes Team an der Linie startet.
 - **Eine Linie, ein Lauf:** An jeder Linie läuft höchstens ein Lauf. Startet ein anderes Team derselben Linie, endet der
   laufende Lauf in diesem Moment („abgelöst“).
 - **Was zählt:** Ein Briq zählt zum Lauf, wenn seine Zeit zwischen Start und Ende liegt. Nachgesendete Ereignisse, etwa nach

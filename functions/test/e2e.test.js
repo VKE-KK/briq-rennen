@@ -180,18 +180,20 @@ test('Ablauf: Start, Briqs, Ablösung, Stopp, Ranglisten', async () => {
   for (let i = 0; i < 2; i++) assert.equal((await briq(T.ipc1, 1)).status, 200);
   await bis(async () => (await db.doc(`laeufe/${laufFalke}`).get()).get('briqs') === 2, 'Falke 2 Briqs');
 
-  // Biber kann nicht stoppen (kein eigener Lauf), Falke schon
-  assert.equal((await aufruf('stoppeLauf', T.tBiber)).error?.status, 'FAILED_PRECONDITION');
-  const st = await aufruf('stoppeLauf', T.tFalke);
-  assert.ok(st.ok, JSON.stringify(st));
-  const falke = (await db.doc(`laeufe/${laufFalke}`).get()).data();
-  assert.equal(falke.grund, 'stopp');
-  assert.equal(falke.briqs, 2);
-  assert.equal((await db.doc('linien/1').get()).get('laufId'), null);
+  // Stoppen gibt es nicht (mehr): Läufe enden nach 8 h oder wenn ein anderes Team an der Linie startet
+  assert.ok(!readFileSync(new URL('../src/index.js', import.meta.url), 'utf8').includes('stoppeLauf'), 'keine Stopp-Funktion');
 
-  // Briq nach dem Stopp zählt nicht
+  // Biber startet wieder -> Falke abgelöst, Biber beginnt einen neuen Lauf bei 0
+  const s3 = await aufruf('starteLauf', T.tBiber);
+  assert.ok(s3.ok, JSON.stringify(s3));
+  assert.notEqual(s3.result.laufId, laufBiber);
+  const falke = (await db.doc(`laeufe/${laufFalke}`).get()).data();
+  assert.equal(falke.grund, 'abgeloest');
+  assert.equal(falke.briqs, 2);
+  await warte(50);
   assert.equal((await briq(T.ipc1, 1)).status, 200);
-  await warte(1500);
+  await bis(async () => (await db.doc(`laeufe/${s3.result.laufId}`).get()).get('briqs') === 1, 'Biber neuer Lauf 1 Briq');
+  await warte(1000);
   assert.equal((await db.doc(`laeufe/${laufFalke}`).get()).get('briqs'), 2);
 
   // Team einer nicht angelegten Linie kann nicht starten
@@ -203,7 +205,7 @@ test('Ablauf: Start, Briqs, Ablösung, Stopp, Ranglisten', async () => {
   const z = zeitraeume(new Date());
   for (const id of Object.values(z)) {
     const r = (await db.doc(`rangliste/${id}`).get()).data().teams;
-    assert.deepEqual({ s: r[T.biber].summe, b: r[T.biber].best, l: r[T.biber].laeufe }, { s: 3, b: 3, l: 1 }, id + ' Biber');
+    assert.deepEqual({ s: r[T.biber].summe, b: r[T.biber].best, l: r[T.biber].laeufe }, { s: 4, b: 3, l: 2 }, id + ' Biber');
     assert.deepEqual({ s: r[T.falke].summe, b: r[T.falke].best, l: r[T.falke].laeufe }, { s: 2, b: 2, l: 1 }, id + ' Falke');
   }
 });

@@ -87,29 +87,6 @@ export async function starteLauf(db, uid, jetzt = Timestamp.now()) {
   return { laufId: erg.laufId, neu: erg.neu };
 }
 
-/** Stoppt den laufenden Lauf des Teams. */
-export async function stoppeLauf(db, uid, jetzt = Timestamp.now()) {
-  const team = await teamVon(db, uid);
-  const linieRef = db.doc(`linien/${team.linie}`);
-
-  const laufId = await db.runTransaction(async (tx) => {
-    const linieSnap = await tx.get(linieRef);
-    const id = linieSnap.exists ? linieSnap.get('laufId') : null;
-    if (!id) return null;
-    const s = await tx.get(db.doc(`laeufe/${id}`));
-    if (!s.exists) return null;
-    const lauf = s.data();
-    if (lauf.team !== team.uid || !laeuft(lauf, ms(jetzt))) return null;
-    tx.update(s.ref, { ende: jetzt, grund: 'stopp' });
-    tx.set(linieRef, { laufId: null, team: null, teamName: null }, { merge: true });
-    return id;
-  });
-
-  if (!laufId) throw new Fehler('failed-precondition', 'Das Team hat keinen laufenden Lauf.');
-  await abschliessen(db, laufId);
-  return { laufId };
-}
-
 /**
  * Zählt die Briqs eines beendeten Laufs aus den Ereignissen nach und gleicht Lauf und Ranglisten ab.
  * Darf beliebig oft laufen (z. B. wenn Ereignisse nachträglich eintreffen).

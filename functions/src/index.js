@@ -28,9 +28,6 @@ async function alsAufruf(req, fn) {
 /** App: Lauf starten (Team aus dem Login, Linie fest am Team). */
 export const starteLauf = onCall((req) => alsAufruf(req, logik.starteLauf));
 
-/** App: eigenen laufenden Lauf stoppen. */
-export const stoppeLauf = onCall((req) => alsAufruf(req, logik.stoppeLauf));
-
 /** Einstellungsseite (nur Admins): Teams anlegen/ändern/löschen, Passwörter, Korrektur der Briq-Anzahl. */
 export const verwaltung = onCall((req) => alsAufruf(req, (d, uid) => logik.verwaltung(d, getAuth(), uid, req.data ?? {})));
 
