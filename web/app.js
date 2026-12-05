@@ -11,7 +11,7 @@ import { firebaseConfig, ANMELDE_DOMAIN, REGION } from './config.js';
 import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
@@ -48,6 +48,13 @@ const msVon = (ts) => (ts ? ts.toMillis() : null);
 const dauer = (m) => { m = Math.max(0, Math.floor(m / 60000)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' h'; };
 const uhr = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
 const komma = (x) => x.toFixed(1).replace('.', ',');
+const LOGO = '<img class="logo" src="vke-logo.png" alt="VKE Solutions">';
+// Kürzel und Abzeichen eines Teams ("Team Biber" → "BI", "Rote Biber" → "RB")
+const kuerzel = (name) => {
+  const w = String(name ?? '').replace(/^team\s+/i, '').trim().split(/\s+/).filter(Boolean);
+  return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] ?? '?').slice(0, 2)) || '?';
+};
+const ava = (name, nr) => `<span class="ava" style="background:${farbe(nr)};background:linear-gradient(135deg,${farbe(nr)},color-mix(in srgb,${farbe(nr)} 55%,#000))">${esc(kuerzel(name))}</span>`;
 
 function laufInfo(l, jetzt = Date.now()) {
   const start = msVon(l.start), geplant = msVon(l.endeGeplant), ende = msVon(l.ende);
@@ -116,46 +123,80 @@ onAuthStateChanged(auth, async (user) => {
 // ---------- Ansichten ----------
 
 function login() {
-  return `<div class="hero"><div class="chips" aria-hidden="true"><i style="background:var(--l1)"></i><i style="background:var(--l2)"></i><i style="background:var(--l3)"></i></div>
-  <h1 class="num">Briq-Rennen</h1><p>Alle Linien, ein Rennen. Wer bringt in 8 Stunden die meisten Briqs aufs Band?</p></div>
-  <form id="login" novalidate>
+  return `<div class="hero"><div class="strecke" aria-hidden="true"><i></i><i></i><i></i></div>${LOGO}
+  <h1 class="num">Briq-<br>Rennen</h1><p>Alle Linien, ein Rennen. Wer bringt in 8 Stunden die meisten Briqs <span style="white-space:nowrap">aufs Band?<span class="flagge" aria-hidden="true"></span></span></p></div>
+  <form id="login" class="glas" novalidate>
   <div><label for="u">Team-Benutzername</label><input id="u" name="u" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
   <div><label for="pw">Passwort</label><input id="pw" name="pw" type="password" autocomplete="current-password" required></div>
   ${S.loginFehler ? `<p class="fehler" role="alert">${esc(S.loginFehler)}</p>` : ''}
   <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Anmelden …' : 'Anmelden'}</button>
-  <p class="small">Zugänge vergibt die Betreuung des Rennens. ${EMU ? 'Testbetrieb mit dem Firebase-Emulator.' : ''}</p>
-  <p class="small version">Version ${VERSION}</p></form>`;
+  <p class="small">Zugänge vergibt die Betreuung des Rennens. ${EMU ? 'Testbetrieb mit dem Firebase-Emulator.' : ''}</p></form>
+  <div class="fuss"><p class="small version">Version ${VERSION}</p></div>`;
+}
+
+// Fortschrittsring um die Briq-Zahl (Anteil der 8 h)
+function ring(anteil, inhalt) {
+  const C = 2 * Math.PI * 100;
+  return `<div class="ring"><svg viewBox="0 0 224 224" aria-hidden="true"><circle class="bg" cx="112" cy="112" r="100"/>
+  <circle class="fg" cx="112" cy="112" r="100" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - anteil)).toFixed(1)}"/></svg>
+  <div class="mitte">${inhalt}</div></div>`;
+}
+
+// Was zuletzt angezeigt wurde: für "+1"-Effekt, Meilenstein-Konfetti und Platz-1-Jubel
+const gezeigt = { lauf: null, briqs: 0, platz: null };
+
+// Ansporn: Abstand zum Team davor oder Vorsprung als Erster (Tag, Summe)
+function ansporn() {
+  const z = rangZeilen('tag', 'summe'), i = z.findIndex((x) => x.id === S.team?.uid);
+  if (i < 0) return '';
+  const ich = z[i];
+  if (!z[0].wert) return `<div class="ansporn"><span class="em">🏁</span><span>Heute hat noch niemand Briqs – holt euch Platz 1!</span></div>`;
+  if (i === 0) {
+    const zw = z[1];
+    return `<div class="ansporn top1"><span class="em krone">👑</span><span>Ihr führt heute!${zw ? ` ${ich.wert - zw.wert} Briq${ich.wert - zw.wert === 1 ? '' : 's'} Vorsprung auf ${esc(zw.name)}.` : ''}</span></div>`;
+  }
+  const vor = z[i - 1], fehlt = vor.wert - ich.wert + 1;
+  return `<div class="ansporn"><span class="em">🔥</span><span>Noch <b class="num" style="font-size:20px">${fehlt}</b> Briq${fehlt === 1 ? '' : 's'} bis Platz ${i} – dann habt ihr ${esc(vor.name)} überholt.</span></div>`;
 }
 
 function meinLauf() {
   const t = S.team, l = S.meinLetzter;
   const fremd = letzterJeLinie()[t.linie];
   const fremdAktiv = fremd && fremd.team !== t.uid && laufInfo(fremd).aktiv;
+  const platz = platzHeute();
+  const pz = parseInt(platz, 10);
+  if (pz === 1 && gezeigt.platz > 1 && rangZeilen('tag', 'summe')[0]?.wert > 0) konfetti();
+  gezeigt.platz = Number.isNaN(pz) ? null : pz;
   let kopf;
   if (l) {
-    const i = laufInfo(l);
-    const rate = i.dauer > 60000 ? l.briqs / (i.dauer / 3600000) : 0;
-    const status = i.aktiv ? 'Lauf läuft · Start ' + uhr(i.start)
-      : 'Letzter Lauf · ' + ({ stopp: 'gestoppt', abgeloest: 'abgelöst', '8h': 'nach 8 h beendet' }[l.grund] ?? 'beendet') + ' · Start ' + uhr(i.start);
-    kopf = `<div class="card${i.aktiv ? '' : ' aus'}" style="background:${farbe(t.linie)}"><span style="font-size:14px;font-weight:600">${status}</span>
-    <span class="num big">${esc(l.briqs ?? 0)}</span><span>Briqs</span>
-    <div class="track"><i style="width:${Math.round(Math.min(i.dauer, LAUFDAUER_MS) / LAUFDAUER_MS * 100)}%"></i></div>
-    <div class="split"><span>Gelaufen ${dauer(i.dauer)}</span><span>Rest ${dauer(i.rest)}</span></div></div>
-    <div class="kpis"><div><b class="num">${komma(rate)}</b><span>Briqs / h</span></div>
-    <div><b class="num">${i.aktiv ? Math.round(rate * 8) : esc(l.briqs ?? 0)}</b><span>${i.aktiv ? 'Prognose 8 h' : 'Ergebnis'}</span></div>
-    <div><b class="num">${platzHeute()}</b><span>Platz heute</span></div></div>`;
+    const i = laufInfo(l), briqs = l.briqs ?? 0;
+    const mehr = gezeigt.lauf === l.id && briqs > gezeigt.briqs ? briqs - gezeigt.briqs : 0;
+    if (mehr && i.aktiv && Math.floor(briqs / 50) > Math.floor(gezeigt.briqs / 50)) konfetti();
+    gezeigt.lauf = l.id; gezeigt.briqs = briqs;
+    const rate = i.dauer > 60000 ? briqs / (i.dauer / 3600000) : 0;
+    const grund = { stopp: 'gestoppt', abgeloest: 'abgelöst', '8h': 'nach 8 h beendet' }[l.grund] ?? 'beendet';
+    const status = i.aktiv ? `<span class="pill"><span class="led"></span>Läuft</span><span>Start ${uhr(i.start)}</span>`
+      : `<span class="pill">Letzter Lauf</span><span>${grund} · Start ${uhr(i.start)}</span>`;
+    kopf = `<div class="card${i.aktiv ? '' : ' aus'}" style="--f:${farbe(t.linie)}"><div class="status">${status}</div>
+    ${mehr ? `<span class="plus">+${mehr}</span>` : ''}
+    ${ring(Math.min(i.dauer, LAUFDAUER_MS) / LAUFDAUER_MS, `<span class="num big${mehr ? ' plopp' : ''}">${esc(briqs)}</span><span>Briqs</span>`)}
+    <div class="split"><span>⏱ Gelaufen ${dauer(i.dauer)}</span><span>Rest ${dauer(i.rest)}</span></div></div>
+    <div class="kpis"><div><i>⚡</i><b class="num">${komma(rate)}</b><span>Briqs / h</span></div>
+    <div><i>🎯</i><b class="num">${i.aktiv ? Math.round(rate * 8) : esc(briqs)}</b><span>${i.aktiv ? 'Prognose 8 h' : 'Ergebnis'}</span></div>
+    <div><i>🏆</i><b class="num">${platz}</b><span>Platz heute</span></div></div>`;
     if (i.aktiv) {
-      return kopf + fehlerZeile() + `<button class="btn out" data-a="stopp" ${S.busy ? 'disabled' : ''}>Lauf stoppen</button>
+      return kopf + ansporn() + fehlerZeile() + `<button class="btn out" data-a="stopp" ${S.busy ? 'disabled' : ''}>Lauf stoppen</button>
       <p class="small">Nach 8 h endet der Lauf von selbst, auch ohne Stopp.</p>`;
     }
   } else {
-    kopf = `<div class="card aus"><span style="font-size:14px;font-weight:600">Noch kein Lauf</span><span class="num big">0</span><span>Briqs</span></div>`;
+    kopf = `<div class="card aus"><div class="status"><span class="pill">Startklar</span><span>${esc(linienName(t.linie))}</span></div>
+    ${ring(0, '<span class="num big">0</span><span>Briqs</span>')}<div class="split"><span>Noch kein Lauf</span><span>8:00 h</span></div></div>`;
   }
   const warn = fremdAktiv ? `<p class="warn">An ${esc(linienName(t.linie))} läuft noch der Lauf von ${esc(fremd.teamName)}. Dein Start beendet ihn.</p>` : '';
   const knopf = S.bestaetigen
     ? `<div class="zwei"><button class="btn out" data-a="abbrechen">Abbrechen</button><button class="btn" data-a="start" ${S.busy ? 'disabled' : ''}>Ja, starten</button></div>`
-    : `<button class="btn" data-a="${fremdAktiv ? 'fragen' : 'start'}" ${S.busy ? 'disabled' : ''}>Lauf starten (8 h)</button>`;
-  return kopf + warn + fehlerZeile() + knopf;
+    : `<button class="btn los" data-a="${fremdAktiv ? 'fragen' : 'start'}" ${S.busy ? 'disabled' : ''}>🏁 Lauf starten · 8 h</button>`;
+  return kopf + ansporn() + warn + fehlerZeile() + knopf;
 }
 
 function fehlerZeile() { return S.fehler ? `<p class="fehler" role="alert">${esc(S.fehler)}</p>` : ''; }
@@ -163,14 +204,23 @@ function fehlerZeile() { return S.fehler ? `<p class="fehler" role="alert">${esc
 function live() {
   const je = letzterJeLinie();
   const max = Math.max(1, ...Object.values(je).map((l) => l.briqs ?? 0));
-  if (!S.linien.length) return `<h2 class="num">Jetzt auf den Linien</h2><p class="small">Noch keine Linien angelegt.</p>`;
-  return `<h2 class="num">Jetzt auf den Linien</h2>` + S.linien.map(({ nr: n, name }) => {
-    const l = je[n];
-    if (!l) return `<div class="ln"><span style="font-weight:600"><span class="dot" style="background:${farbe(n)}"></span>${esc(name)}</span><span class="small">Noch kein Lauf.</span></div>`;
-    const i = laufInfo(l);
-    return `<div class="ln"><div class="row"><span style="font-weight:600"><span class="dot" style="background:${farbe(n)}"></span>${esc(name)} · ${esc(l.teamName)}</span><span class="num" style="font-size:30px;font-weight:700">${esc(l.briqs ?? 0)}</span></div>
-    <div class="bar"><i style="width:${Math.round((l.briqs ?? 0) / max * 100)}%;background:${farbe(n)}"></i></div>
-    <span class="small">${i.aktiv ? 'Läuft seit ' + dauer(i.dauer) + ', noch ' + dauer(i.rest) : 'Kein laufender Lauf · letzter: ' + dauer(i.dauer)} · Start ${uhr(i.start)}</span></div>`;
+  const titel = `<h2 class="num">Live <span class="live-led">LIVE</span></h2>`;
+  if (!S.linien.length) return titel + `<p class="small">Noch keine Linien angelegt.</p>`;
+  const heute = rangZeilen('tag', 'summe').reduce((s, r) => s + r.wert, 0);
+  let vorn = null;
+  for (const { nr } of S.linien) {
+    const l = je[nr];
+    if (l && laufInfo(l).aktiv && (l.briqs ?? 0) > 0 && (vorn == null || l.briqs > je[vorn].briqs)) vorn = nr;
+  }
+  return titel + `<div class="gesamt"><div><span class="small">Heute auf allen Linien</span><b class="num" style="display:block">${heute}</b></div><span style="font-size:42px" aria-hidden="true">🧱</span></div>`
+  + S.linien.map(({ nr: n, name }) => {
+    const l = je[n], f = farbe(n);
+    const kopfz = (wert, krone) => `<div class="row"><span class="nm"><span class="dot" style="background:${f};color:${f}"></span>${esc(name)}${krone ? ' <span class="krone" aria-label="führt">👑</span>' : ''}</span><span class="num wert">${wert}</span></div>`;
+    if (!l) return `<div class="ln pause">${kopfz('–', false)}<span class="small">Noch kein Lauf.</span><div class="bahn"></div></div>`;
+    const i = laufInfo(l), briqs = l.briqs ?? 0;
+    return `<div class="ln ${i.aktiv ? 'laeuft' : 'pause'}${n === vorn ? ' fuehrt' : ''}">${kopfz(esc(briqs), n === vorn)}
+    <div class="row"><span class="small" style="color:var(--ink)">${esc(l.teamName)}</span><span class="small">${i.aktiv ? 'noch ' + dauer(i.rest) : 'Pause · letzter Lauf ' + dauer(i.dauer)}</span></div>
+    <div class="bahn"><i class="spur" style="width:${Math.max(8, Math.round(briqs / max * 100))}%;background-color:${f};color:${f}"></i></div></div>`;
   }).join('');
 }
 
@@ -196,14 +246,49 @@ function rangliste() {
   const z = rangZeilen(S.zeitraum, S.modus);
   const top = Math.max(1, z[0]?.wert ?? 0);
   const titel = { tag: 'heute', woche: 'diese Woche', monat: 'diesen Monat' }[S.zeitraum];
-  return `<h2 class="num">Rangliste</h2>
+  // Podest: nur Teams mit Briqs; die übrigen folgen in der Liste
+  const podest = z.slice(0, 3).filter((r) => r.wert > 0);
+  const platz = (k) => {
+    const r = podest[k - 1];
+    if (!r) return `<div class="pl p${k} leer"><span class="ava">?</span><span class="name">frei</span><span class="num wert">–</span><div class="stufe">${k}</div></div>`;
+    return `<div class="pl p${k}${r.id === S.team?.uid ? ' me' : ''}"><div style="position:relative">${k === 1 ? '<span class="krone" aria-hidden="true">👑</span>' : ''}${ava(r.name, r.linie)}</div>
+    <span class="name">${esc(r.name)}</span><span class="lin">${esc(r.linie != null ? linienName(r.linie) : '?')}</span>
+    <span class="num wert">${esc(r.wert)}</span><div class="stufe">${k}</div></div>`;
+  };
+  const rest = z.filter((r) => !podest.includes(r));
+  return `<h2 class="num">Rangliste <span aria-hidden="true">🏆</span></h2>
   <div class="seg">${P.map(([v, l]) => `<button data-z="${v}" aria-pressed="${S.zeitraum === v}">${l}</button>`).join('')}</div>
   <div class="mode">${M.map(([v, l]) => `<button data-m="${v}" aria-pressed="${S.modus === v}">${l}</button>`).join('')}</div>
-  <p class="small">${S.modus === 'summe' ? `Alle Briqs der Läufe, die ${titel} gestartet wurden. Laufende Läufe zählen live mit.` : `Der beste einzelne Lauf (höchstens 8 h), ${titel} gestartet.`}</p>
-  ${z.length ? z.map((r, i) => `<div class="rk${r.id === S.team?.uid ? ' me' : ''}"><span class="num p">${i + 1}</span>
+  <div class="podest">${platz(2)}${platz(1)}${platz(3)}</div>
+  <p class="hinweis">${S.modus === 'summe' ? `Alle Briqs der Läufe, die ${titel} gestartet wurden. Laufende Läufe zählen live mit.` : `Der beste einzelne Lauf (höchstens 8 h), ${titel} gestartet.`}</p>
+  ${rest.map((r) => `<div class="rk${r.id === S.team?.uid ? ' me' : ''}"><span class="num p">${r.wert > 0 ? z.indexOf(r) + 1 : '–'}</span>${ava(r.name, r.linie)}
   <div class="t"><span style="font-weight:600">${esc(r.name)} <span style="font-weight:400;color:var(--mut)">· ${esc(r.linie != null ? linienName(r.linie) : '?')}</span></span>
   <div class="bar"><i style="width:${Math.round(r.wert / top * 100)}%;background:${farbe(r.linie)}"></i></div></div>
-  <span class="num v">${esc(r.wert)}</span></div>`).join('') : '<p class="small">Noch keine Teams.</p>'}`;
+  <span class="num v">${esc(r.wert)}</span></div>`).join('')}
+  ${z.length ? '' : '<p class="small">Noch keine Teams.</p>'}`;
+}
+
+// Konfetti in den Linienfarben (Meilenstein, Platz 1, Start). Liegt außerhalb von #app.
+function konfetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.getElementById('konfetti')) return;
+  const c = document.createElement('canvas'); c.id = 'konfetti'; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c);
+  const d = devicePixelRatio || 1, W = c.width = innerWidth * d, H = c.height = innerHeight * d, g = c.getContext('2d');
+  const F = ['#4f7dff', '#ff7a2f', '#a65cff', '#1fc7b0', '#ff4d9a', '#ffcc4d', '#ffffff', '#e3262f'];
+  const teile = Array.from({ length: 170 }, () => ({
+    x: W / 2 + (Math.random() - 0.5) * W * 0.4, y: H * 0.4, vx: (Math.random() - 0.5) * 16 * d, vy: (-Math.random() * 18 - 6) * d,
+    w: (6 + Math.random() * 6) * d, h: (8 + Math.random() * 10) * d, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, f: F[Math.floor(Math.random() * F.length)]
+  }));
+  const t0 = performance.now(), DAUER = 3200;
+  const schritt = (t) => {
+    const alter = t - t0; g.clearRect(0, 0, W, H);
+    for (const p of teile) {
+      p.vy += 0.38 * d; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      g.save(); g.globalAlpha = Math.max(0, 1 - alter / DAUER); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.f;
+      g.fillRect(-p.w / 2, -p.h / 2, p.w, Math.abs(Math.cos(p.r * 2)) * p.h + 2 * d); g.restore();
+    }
+    if (alter < DAUER) requestAnimationFrame(schritt); else c.remove();
+  };
+  requestAnimationFrame(schritt);
 }
 
 // ---------- Einstellungen (nur Admins) ----------
@@ -321,9 +406,13 @@ async function einstellungAbsenden(f) {
   }
 }
 
+let letzteAnsicht = null; // Eingangs-Animation nur, wenn sich die Ansicht ändert
 function render() {
   if (S.screen === 'lade') return;
+  // Phase der Endlos-Animationen, damit das Neuzeichnen sie nicht neu startet (Dauer teilt 6 s)
+  app.style.setProperty('--ph', -(Date.now() % 6000) + 'ms');
   if (S.screen === 'login') {
+    letzteAnsicht = null;
     if (!app.querySelector('#login')) app.innerHTML = login();
     else {
       const f = app.querySelector('#login'), u = f.u.value, pw = f.pw.value;
@@ -339,12 +428,17 @@ function render() {
   else if (alt) alt.querySelectorAll('input[id], select[id]').forEach((i) => { if (bearbeitet.has(i.id)) werte[i.id] = i.value; });
   S.leeren = false;
   const fokus = document.activeElement?.id, auswahl = document.activeElement?.selectionStart;
-  const T = S.admin ? [['live', 'Live'], ['rang', 'Rangliste'], ['admin', 'Einstellungen']] : [['start', 'Mein Lauf'], ['live', 'Live'], ['rang', 'Rangliste']];
+  const T = S.admin ? [['live', '📡', 'Live'], ['rang', '🏆', 'Rangliste'], ['admin', '⚙️', 'Einstellungen']]
+    : [['start', '🏁', 'Mein Lauf'], ['live', '📡', 'Live'], ['rang', '🏆', 'Rangliste']];
   const kopfName = S.admin ? 'Administration' : S.team.name, kopfInfo = S.admin ? 'Einstellungen und Korrekturen' : linienName(S.team.linie);
-  app.innerHTML = `<div class="top"><div><b class="num">${esc(kopfName)}</b><span class="small">${esc(kopfInfo)}${EMU ? ' · Emulator' : ''} · v${VERSION}</span></div>
-  <button class="ghost" data-a="abmelden">Abmelden</button></div>
-  <main>${S.tab === 'start' && !S.admin ? meinLauf() : S.tab === 'admin' && S.admin ? einstellungen() : S.tab === 'rang' ? rangliste() : live()}</main>
-  <nav>${T.map(([v, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}">${l}</button>`).join('')}</nav>`;
+  const abz = S.admin ? '<span class="ava" style="background:linear-gradient(135deg,#ffe08a,#d98327);color:#1a1207">⚙</span>' : ava(S.team.name, S.team.linie);
+  const ansicht = [S.admin, S.tab, S.zeitraum, S.modus].join('|'), ein = ansicht !== letzteAnsicht;
+  letzteAnsicht = ansicht;
+  app.innerHTML = `<div class="top"><div class="zeile">${LOGO}<span class="small">v${VERSION}${EMU ? ' · Emulator' : ''}</span></div>
+  <div class="zeile"><div class="wer">${abz}<div><b class="num">${esc(kopfName)}</b><span class="small">${esc(kopfInfo)}</span></div></div>
+  <button class="ghost" data-a="abmelden">Abmelden</button></div></div>
+  <main class="${ein ? 'ein' : ''}">${S.tab === 'start' && !S.admin ? meinLauf() : S.tab === 'admin' && S.admin ? einstellungen() : S.tab === 'rang' ? rangliste() : live()}</main>
+  <nav>${T.map(([v, ic, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}"><span class="ic" aria-hidden="true">${ic}</span>${l}</button>`).join('')}</nav>`;
   const m = app.querySelector('main'); if (m) m.scrollTop = scroll;
   for (const [id, v] of Object.entries(werte)) { const el = document.getElementById(id); if (el) el.value = v; }
   if (fokus) { const el = document.getElementById(fokus); if (el && el.tagName !== 'BUTTON') { el.focus(); try { if (auswahl != null) el.setSelectionRange(auswahl, auswahl); } catch (e) { /* select/number */ } } }
@@ -352,7 +446,7 @@ function render() {
 
 // ---------- Bedienung ----------
 
-let gedrueckt = false;
+let gedrueckt = false, gejubelt = false;
 const bearbeitet = new Set(); // vom Admin geänderte Eingabefelder (werden beim Neuzeichnen übernommen)
 app.addEventListener('input', (e) => { if (e.target.id && e.target.closest('main')) bearbeitet.add(e.target.id); });
 app.addEventListener('change', (e) => { if (e.target.id && e.target.closest('main')) bearbeitet.add(e.target.id); });
@@ -375,9 +469,9 @@ app.addEventListener('submit', async (e) => {
   S.busy = false; render();
 });
 
-async function aufruf(f) {
+async function aufruf(f, jubel = false) {
   S.busy = true; S.fehler = ''; render();
-  try { await f(); S.bestaetigen = false; } catch (err) { S.fehler = err.message || 'Aktion fehlgeschlagen.'; }
+  try { await f(); S.bestaetigen = false; if (jubel) konfetti(); } catch (err) { S.fehler = err.message || 'Aktion fehlgeschlagen.'; }
   S.busy = false; render();
 }
 
@@ -389,13 +483,18 @@ app.addEventListener('click', (e) => {
   if (d.a === 'zugang-zu') S.neuZugang = null;
   if (d.a === 'pw-neu') { const el = document.getElementById(d.ziel); if (el) { el.value = passwortErzeugen(); bearbeitet.add(el.id); } return; }
   if (d.a === 'team-loeschen') { verwalten({ aktion: 'teamLoeschen', uid: d.id }, 'Team gelöscht.'); return; }
-  if (d.t) { S.tab = d.t; S.fehler = ''; S.meldung = ''; S.edit = null; }
+  if (d.t) {
+    S.tab = d.t; S.fehler = ''; S.meldung = ''; S.edit = null;
+    // Einmal je Sitzung jubeln, wenn das eigene Team heute vorn liegt
+    const z = rangZeilen('tag', 'summe');
+    if (d.t === 'rang' && !gejubelt && S.team && z[0]?.id === S.team.uid && z[0].wert > 0) { gejubelt = true; setTimeout(konfetti, 500); }
+  }
   if (d.z) S.zeitraum = d.z;
   if (d.m) S.modus = d.m;
   if (d.a === 'abmelden') { signOut(auth); return; }
   if (d.a === 'fragen') S.bestaetigen = true;
   if (d.a === 'abbrechen') S.bestaetigen = false;
-  if (d.a === 'start') { aufruf(() => callStart()); return; }
+  if (d.a === 'start') { aufruf(() => callStart(), true); return; }
   if (d.a === 'stopp') { aufruf(() => callStopp()); return; }
   render();
 });
