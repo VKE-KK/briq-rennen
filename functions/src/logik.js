@@ -3,6 +3,7 @@
 
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { LAUFDAUER_MS, zeitraeume } from './zeitraum.js';
+import { zaehle, pruefeChallenge } from './challenge.js';
 
 export class Fehler extends Error {
   constructor(code, text) {
@@ -151,7 +152,23 @@ export async function briqEingang(db, briq) {
 
   // Lauf war schon abgeschlossen (nachgesendetes Ereignis) oder wurde gerade beendet: sauber nachzählen.
   if (neuZaehlen) await abschliessen(db, doc.id);
+  const lauf = doc.data();
+  await challengesZaehlen(db, { id: doc.id, team: lauf.team, teamName: lauf.teamName, linie: lauf.linie }, ms(briq.zeit));
   return { zugeordnet: true, laufId: doc.id };
+}
+
+/** Briq für alle Challenges zählen, die zur Zeit des Briqs laufen und an denen das Team teilnimmt. */
+export async function challengesZaehlen(db, lauf, zeitMs) {
+  const q = await db.collection('challenges').where('start', '<=', Timestamp.fromMillis(zeitMs)).get();
+  for (const d of q.docs) {
+    if (ms(d.get('ende')) <= zeitMs) continue;
+    await db.runTransaction(async (tx) => {
+      const c = (await tx.get(d.ref)).data();
+      if (!c) return;
+      const z = { art: c.art, ziel: c.ziel, wertung: c.wertung, teilnehmer: c.teilnehmer, start: ms(c.start), ende: ms(c.ende), stand: c.stand ?? {}, gesamt: c.gesamt ?? 0 };
+      if (zaehle(z, lauf, zeitMs)) tx.update(d.ref, { stand: z.stand, gesamt: z.gesamt });
+    });
+  }
 }
 
 /** Läufe nach 8 h beenden und liegengebliebene Abschlüsse nachholen (Zeitplan). */
@@ -295,6 +312,23 @@ export async function verwaltung(db, auth, adminUid, daten = {}, domain = 'briq-
   }
 
   if (aktion === 'laufKorrigieren') return laufKorrigieren(db, adminUid, daten);
+
+  if (aktion === 'challengeAnlegen') {
+    let c;
+    try { c = pruefeChallenge(daten, Date.now()); } catch (e) { throw new Fehler('invalid-argument', e.message); }
+    const ref = await db.collection('challenges').add({
+      ...c, start: Timestamp.fromMillis(c.start), ende: Timestamp.fromMillis(c.ende), ankuendigen: Timestamp.fromMillis(c.ankuendigen),
+      stand: {}, gesamt: 0, erstellt: Timestamp.now(), von: adminUid
+    });
+    return { id: ref.id };
+  }
+
+  if (aktion === 'challengeLoeschen') {
+    const ref = db.doc(`challenges/${String(daten.id ?? '')}`);
+    if (!daten.id || !(await ref.get()).exists) throw new Fehler('not-found', 'Challenge nicht gefunden.');
+    await ref.delete();
+    return { id: daten.id };
+  }
 
   throw new Fehler('invalid-argument', 'Unbekannte Aktion.');
 }

@@ -8,6 +8,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import * as logik from '../src/logik.js';
 import { zeitraeume, LAUFDAUER_MS } from '../src/zeitraum.js';
+import { zaehle, sieger, chStatus, pruefeChallenge } from '../src/challenge.js';
 
 const P = 'demo-briq-rennen';
 const AUTH = 'http://127.0.0.1:9099';
@@ -103,6 +104,48 @@ test('Zeiträume: App und Functions nutzen dieselbe Datei', () => {
   const a = readFileSync(new URL('../src/zeitraum.js', import.meta.url), 'utf8');
   const b = readFileSync(new URL('../../web/zeitraum.js', import.meta.url), 'utf8');
   assert.equal(a, b);
+});
+
+test('Challenges: App und Functions nutzen dieselbe Datei', () => {
+  const a = readFileSync(new URL('../src/challenge.js', import.meta.url), 'utf8');
+  const b = readFileSync(new URL('../../web/challenge.js', import.meta.url), 'utf8');
+  assert.equal(a, b);
+});
+
+test('Challenges: Zählen, Sieger, Status, Prüfung (ohne Firebase)', () => {
+  const L = (id, team, linie) => ({ id, team, teamName: 'Team ' + team, linie });
+  const sprint = { art: 'sprint', start: 1000, ende: 2000 };
+  assert.equal(zaehle(sprint, L('a', 'x', 1), 999), false, 'vor dem Start');
+  assert.equal(zaehle(sprint, L('a', 'x', 1), 2000), false, 'ab dem Ende');
+  zaehle(sprint, L('a', 'x', 1), 1000); zaehle(sprint, L('b', 'y', 2), 1100); zaehle(sprint, L('b', 'y', 2), 1200);
+  assert.deepEqual(sieger(sprint), ['y']);
+  assert.equal(sprint.gesamt, 3);
+
+  // Zielmarke in einem Lauf: zwei Läufe mit je 2 zählen nicht als 4
+  const zm = { art: 'zielmarke', ziel: 3, wertung: 'lauf', sieg: 'erster', start: 0, ende: 9999, teilnehmer: { art: 'linien', ids: [1] } };
+  for (const [lauf, t] of [['a', 10], ['a', 11], ['b', 12], ['b', 13]]) zaehle(zm, L(lauf, 'x', 1), t);
+  assert.equal(zm.stand.x.wert, 2);
+  assert.equal(zaehle(zm, L('c', 'y', 2), 14), false, 'Linie 2 nimmt nicht teil');
+  zaehle(zm, L('b', 'x', 1), 15);
+  assert.equal(zm.stand.x.erreicht, 15);
+  assert.deepEqual(sieger(zm), ['x']);
+
+  const gm = { art: 'gemeinsam', ziel: 2, start: 0, ende: 100 };
+  zaehle(gm, L('a', 'x', 1), 1);
+  assert.deepEqual(sieger(gm), []);
+  zaehle(gm, L('b', 'y', 2), 2);
+  assert.deepEqual(sieger(gm).sort(), ['x', 'y']);
+
+  assert.equal(chStatus({ start: 100, ende: 200, ankuendigen: 50 }, 10), 'versteckt');
+  assert.equal(chStatus({ start: 100, ende: 200, ankuendigen: 50 }, 60), 'demnaechst');
+  assert.equal(chStatus({ start: 100, ende: 200 }, 150), 'laeuft');
+  assert.equal(chStatus({ start: 100, ende: 200 }, 200), 'beendet');
+
+  const j = 1e12;
+  assert.throws(() => pruefeChallenge({ titel: 'x', art: 'sprint', start: j - 3600e3, ende: j + 1 }, j), /Vergangenheit/);
+  assert.throws(() => pruefeChallenge({ titel: 'x', art: 'zielmarke', start: j, ende: j + 1 }, j), /Ziel/);
+  assert.throws(() => pruefeChallenge({ titel: 'x', art: 'sprint', start: j, ende: j + 1, teilnehmer: { art: 'teams', ids: [] } }, j), /mindestens/);
+  assert.deepEqual(pruefeChallenge({ titel: ' Sprint ', art: 'sprint', start: j, ende: j + 1 }, j).teilnehmer, { art: 'alle', ids: [] });
 });
 
 test('App-Version: app.js und index.html stimmen überein', () => {
@@ -318,4 +361,39 @@ test('Verwaltung: Briq-Anzahl korrigieren, bleibt beim Nachzählen', async () =>
   r = (await db.doc(`rangliste/${z.tag}`).get()).data().teams[T.falke];
   assert.equal(r.summe, vorher.summe - 1);
   assert.equal(r.best, 1);
+});
+
+test('Challenges: anlegen, Briqs zählen, lesen, löschen', async () => {
+  const j = Date.now();
+  const neu = (d) => aufruf('verwaltung', T.tAdmin, { aktion: 'challengeAnlegen', start: j, ende: j + 3600e3, ...d });
+  assert.equal((await aufruf('verwaltung', T.tEiche, { aktion: 'challengeAnlegen', titel: 'x', art: 'sprint', start: j, ende: j + 1e6 })).error?.status, 'PERMISSION_DENIED');
+  assert.equal((await neu({ titel: 'x', art: 'sprint', start: j - 3600e3 })).error?.status, 'INVALID_ARGUMENT');
+  const sp = await neu({ titel: 'Sprint', art: 'sprint', preis: 'Pizza' });
+  const zm = await neu({ titel: 'Marke', art: 'zielmarke', ziel: 2, wertung: 'lauf', sieg: 'erster', teilnehmer: { art: 'linien', ids: [2] } });
+  const gm = await neu({ titel: 'Zusammen', art: 'gemeinsam', ziel: 3, teilnehmer: { art: 'linien', ids: [1] } });
+  assert.ok(sp.ok && zm.ok && gm.ok, JSON.stringify([sp, zm, gm]));
+
+  const s = await aufruf('starteLauf', T.tEiche);
+  assert.ok(s.ok, JSON.stringify(s));
+  await warte(50);
+  for (let i = 0; i < 2; i++) assert.equal((await briq(T.ipc2, 2)).status, 200);
+  const c = async (r) => (await db.doc(`challenges/${r.result.id}`).get()).data();
+  await bis(async () => (await c(sp)).stand?.[T.eiche]?.wert === 2, 'Sprint Eiche 2');
+  await bis(async () => (await c(zm)).stand?.[T.eiche]?.erreicht != null, 'Zielmarke erreicht');
+  const z = await c(zm);
+  assert.equal(z.stand[T.eiche].wert, 2);
+  assert.equal(z.preis, '');
+  assert.equal((await c(gm)).gesamt ?? 0, 0, 'Linie 2 nimmt am Gemeinschaftsziel nicht teil');
+
+  // Teams lesen, schreiben nicht
+  assert.equal(await leseRest(`challenges/${sp.result.id}`, T.tEiche), 200);
+  assert.equal(await leseRest(`challenges/${sp.result.id}`, T.fremd), 403);
+  const w = await fetch(`${FS}/challenges/${sp.result.id}?updateMask.fieldPaths=gesamt`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${T.tEiche}` },
+    body: JSON.stringify({ fields: { gesamt: { integerValue: '999' } } })
+  });
+  assert.equal(w.status, 403);
+
+  assert.ok((await aufruf('verwaltung', T.tAdmin, { aktion: 'challengeLoeschen', id: gm.result.id })).ok);
+  assert.equal((await db.doc(`challenges/${gm.result.id}`).get()).exists, false);
 });

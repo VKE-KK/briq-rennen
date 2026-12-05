@@ -9,9 +9,10 @@ import { getFunctions, connectFunctionsEmulator, httpsCallable }
   from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js';
 import { firebaseConfig, ANMELDE_DOMAIN, REGION } from './config.js';
 import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
+import { chStatus, teilnimmt, sieger, msVonZeit } from './challenge.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
@@ -39,7 +40,7 @@ const linienName = (nr) => S.linien.find((l) => l.nr === nr)?.name ?? `Linie ${n
 
 const S = {
   screen: 'lade', tab: 'start', zeitraum: 'tag', modus: 'summe',
-  user: null, team: null, admin: false, teams: {}, linien: [], laeufe: [], meinLetzter: null, rang: {},
+  user: null, team: null, admin: false, teams: {}, linien: [], laeufe: [], meinLetzter: null, rang: {}, challenges: [],
   fehler: '', loginFehler: '', bestaetigen: false, busy: false,
   edit: null, meldung: '', neuZugang: null, leeren: false
 };
@@ -93,6 +94,9 @@ function abonnieren(uid, admin = false) {
       S.meinLetzter = q.empty ? null : { id: q.docs[0].id, ...q.docs[0].data() }; render();
     }, fehler));
   }
+  abos.push(onSnapshot(query(collection(db, 'challenges'), orderBy('ende', 'desc'), limit(30)), (q) => {
+    S.challenges = q.docs.map((d) => ({ id: d.id, ...d.data() })); render();
+  }, fehler));
   const z = zeitraeume(new Date());
   for (const [k, id] of Object.entries(z)) {
     abos.push(onSnapshot(doc(db, 'rangliste', id), (d) => { S.rang[k] = d.exists() ? d.data().teams ?? {} : {}; render(); }, fehler));
@@ -111,7 +115,7 @@ if (!DEMO) onAuthStateChanged(auth, async (user) => {
     }
   } catch (e) { /* kein Admin */ }
   S.admin = false;
-  if (S.tab === 'admin') S.tab = 'start';
+  S.tab = 'start'; // nach jeder Anmeldung mit "Mein Lauf" beginnen
   const aus = onSnapshot(doc(db, 'teams', user.uid), (d) => {
     aus();
     if (!d.exists()) { S.loginFehler = 'Dieser Zugang ist keinem Team zugeordnet.'; signOut(auth); return; }
@@ -132,7 +136,7 @@ function login() {
   <div><label for="pw">Passwort</label><input id="pw" name="pw" type="password" autocomplete="current-password" required></div>
   ${S.loginFehler ? `<p class="fehler" role="alert">${esc(S.loginFehler)}</p>` : ''}
   <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Anmelden …' : 'Anmelden'}</button>
-  <p class="small">${DEMO ? '<b>Demo:</b> Benutzer biber, falke, eiche, hobel, fuchs oder wolf, Passwort egal. Alle Daten sind erfunden, die Briqs kommen schneller als in echt.'
+  <p class="small">${DEMO ? '<b>Demo:</b> Teams biber, falke, eiche, hobel, fuchs oder wolf, Admin chef – Passwort egal. Alle Daten sind erfunden, die Briqs kommen schneller als in echt.'
     : 'Zugänge vergibt die Betreuung des Rennens.'} ${EMU ? 'Testbetrieb mit dem Firebase-Emulator.' : ''}</p></form>
   <div class="fuss"><p class="small version">Version ${VERSION}</p></div>`;
 }
@@ -188,7 +192,7 @@ function meinLauf() {
     <div><i>🎯</i><b class="num">${i.aktiv ? Math.round(rate * 8) : esc(briqs)}</b><span>${i.aktiv ? 'Prognose 8 h' : 'Ergebnis'}</span></div>
     <div><i>🏆</i><b class="num">${platz}</b><span>Platz heute</span></div></div>`;
     if (i.aktiv) {
-      return kopf + ansporn() + fehlerZeile() + `<p class="small" style="text-align:center">Läuft bis ${uhr(msVon(l.endeGeplant))} Uhr. Der Lauf endet von selbst nach 8 h
+      return chBanner() + kopf + ansporn() + fehlerZeile() + `<p class="small" style="text-align:center">Läuft bis ${uhr(msVon(l.endeGeplant))} Uhr. Der Lauf endet von selbst nach 8 h
       oder wenn ein anderes Team an ${esc(linienName(t.linie))} startet.</p>`;
     }
   } else {
@@ -196,7 +200,7 @@ function meinLauf() {
     ${ring(0, '<span class="num big">0</span><span>Briqs</span>')}<div class="split"><span>Noch kein Lauf</span><span>8:00 h</span></div></div>`;
   }
   const warn = fremdAktiv ? `<p class="warn">An ${esc(linienName(t.linie))} läuft noch der Lauf von ${esc(fremd.teamName)}. Euer Start beendet ihn.</p>` : '';
-  return kopf + ansporn() + warn + fehlerZeile() + `<button class="btn los" data-a="fragen" ${S.busy ? 'disabled' : ''}>🏁 Lauf starten · 8 h</button>`;
+  return chBanner() + kopf + ansporn() + warn + fehlerZeile() + `<button class="btn los" data-a="fragen" ${S.busy ? 'disabled' : ''}>🏁 Lauf starten · 8 h</button>`;
 }
 
 // Abfrage vor dem Start (Popup). Ein Lauf lässt sich nicht stoppen, deshalb erst nach Bestätigung.
@@ -231,7 +235,7 @@ function live() {
     const l = je[nr];
     if (l && laufInfo(l).aktiv && (l.briqs ?? 0) > 0 && (vorn == null || l.briqs > je[vorn].briqs)) vorn = nr;
   }
-  return titel + `<div class="gesamt"><div><span class="small">Heute auf allen Linien</span><b class="num" style="display:block">${heute}</b></div><span style="font-size:42px" aria-hidden="true">🧱</span></div>
+  return titel + chBanner() + `<div class="gesamt"><div><span class="small">Heute auf allen Linien</span><b class="num" style="display:block">${heute}</b></div><span style="font-size:42px" aria-hidden="true">🧱</span></div>
   <p class="small">${rek.best > 0 ? `🏁 Ziellinie = Monatsrekord: <b style="color:var(--gold)">${esc(rek.best)} Briqs</b> in einem Lauf (${esc(rek.name)}). Wer drüber kommt, setzt den neuen Rekord.`
     : 'Diesen Monat gibt es noch keinen Rekord – der erste Lauf setzt die Ziellinie.'}</p>`
   + S.linien.map(({ nr: n, name }) => {
@@ -314,6 +318,189 @@ function konfetti() {
   requestAnimationFrame(schritt);
 }
 
+// ---------- Challenges ----------
+
+const CH_ICON = { sprint: '⚡', zielmarke: '🎯', gemeinsam: '🤝' };
+const CH_ART = { sprint: 'Sprint', zielmarke: 'Zielmarke', gemeinsam: 'Gemeinschaftsziel' };
+const tagZeit = (ms) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+const restText = (ms) => (ms >= 2 * 86400000 ? Math.floor(ms / 86400000) + ' Tage' : dauer(ms));
+const tausend = (n) => Number(n ?? 0).toLocaleString('de-DE');
+
+function chBeschreibung(c) {
+  if (c.art === 'sprint') return 'Die meisten Briqs im Zeitraum gewinnen.';
+  if (c.art === 'gemeinsam') return `Alle zusammen ${tausend(c.ziel)} Briqs. Schaffen wir es, haben alle gewonnen.`;
+  return `${tausend(c.ziel)} Briqs ${c.wertung === 'summe' ? 'im Zeitraum' : 'in einem Lauf'}. ${c.sieg === 'alle' ? 'Jedes Team, das es schafft, gewinnt.' : 'Wer es zuerst schafft, gewinnt.'}`;
+}
+
+function chTeilnehmerText(c) {
+  const t = c.teilnehmer ?? {};
+  if (t.art === 'linien') return t.ids.map((n) => linienName(n)).join(', ');
+  if (t.art === 'teams') return t.ids.map((id) => S.teams[id]?.name ?? '?').join(' gegen ');
+  return 'Alle Teams';
+}
+
+// Teilnehmende Teams mit Stand (auch Teams ohne Briq)
+function chZeilen(c) {
+  const st = c.stand ?? {}, z = {};
+  for (const [id, t] of Object.entries(S.teams)) if (teilnimmt(c, { uid: id, linie: t.linie })) z[id] = { id, name: t.name, linie: t.linie, wert: 0, erreicht: null };
+  for (const [id, e] of Object.entries(st)) z[id] = { id, name: S.teams[id]?.name ?? e.name, linie: S.teams[id]?.linie ?? e.linie, wert: e.wert ?? 0, erreicht: e.erreicht ?? null };
+  const zeilen = Object.values(z);
+  if (c.art === 'zielmarke') zeilen.sort((a, b) => (a.erreicht ?? Infinity) - (b.erreicht ?? Infinity) || b.wert - a.wert || a.name.localeCompare(b.name, 'de'));
+  else zeilen.sort((a, b) => b.wert - a.wert || a.name.localeCompare(b.name, 'de'));
+  return zeilen;
+}
+
+const sichtbar = (jetzt) => S.challenges.filter((c) => chStatus(c, jetzt) !== 'versteckt' || S.admin);
+
+function chKarte(c, jetzt) {
+  const st = chStatus(c, jetzt), ich = S.team?.uid, sg = sieger(c);
+  const zeit = st === 'versteckt' ? `angekündigt ab ${tagZeit(msVonZeit(c.ankuendigen))}`
+    : st === 'demnaechst' ? `startet in ${restText(msVonZeit(c.start) - jetzt)}`
+      : st === 'laeuft' ? `noch ${restText(msVonZeit(c.ende) - jetzt)}` : 'beendet';
+  const pill = { versteckt: 'Geplant', demnaechst: 'Demnächst', laeuft: 'Läuft', beendet: 'Beendet' }[st];
+  const zeilen = chZeilen(c);
+  const fertig = st === 'beendet' || (c.art === 'zielmarke' && c.sieg !== 'alle' && sg.length > 0);
+  let inhalt = '';
+  if (c.art === 'gemeinsam') {
+    const g = c.gesamt ?? 0, p = Math.min(100, Math.round(g / c.ziel * 100)), mein = ich ? c.stand?.[ich]?.wert ?? 0 : null;
+    inhalt = `<div class="gm"><div class="row"><b class="num gmz">${tausend(g)}</b><span class="small">von ${tausend(c.ziel)} · ${p} %</span></div>
+      <div class="bar gross"><i style="width:${p}%"></i></div>
+      ${mein != null && teilnimmt(c, S.team) ? `<span class="small">Euer Beitrag: <b style="color:var(--ink)">${tausend(mein)}</b></span>` : ''}</div>`;
+  } else if (st !== 'demnaechst' && st !== 'versteckt') {
+    const max = Math.max(1, ...zeilen.map((r) => r.wert));
+    inhalt = zeilen.slice(0, 8).map((r, i) => {
+      const ziel = c.art === 'zielmarke', voll = ziel ? Math.min(100, Math.round(r.wert / c.ziel * 100)) : Math.round(r.wert / max * 100);
+      const rechts = ziel ? (r.erreicht ? `✓ ${uhr(r.erreicht)}` : `${r.wert}/${tausend(c.ziel)}`) : r.wert;
+      return `<div class="rk klein${r.id === ich ? ' me' : ''}"><span class="num p">${fertig && sg.includes(r.id) ? '🏆' : r.wert ? i + 1 : '–'}</span>
+        <div class="t"><span style="font-weight:600">${esc(r.name)}</span><div class="bar"><i style="width:${voll}%;background:${farbe(r.linie)}"></i></div></div>
+        <span class="num v">${esc(rechts)}</span></div>`;
+    }).join('') || '<p class="small">Keine Teams.</p>';
+  }
+  const siegZeile = !fertig ? '' : sg.length
+    ? `<div class="sieg">🏆 ${c.art === 'gemeinsam' ? 'Geschafft – alle haben gewonnen!' : 'Sieger: ' + sg.map((id) => esc(S.teams[id]?.name ?? c.stand[id]?.name)).join(', ')}</div>`
+    : `<div class="sieg leer">${c.art === 'sprint' ? 'Kein Sieger.' : 'Ziel nicht erreicht.'}</div>`;
+  const loeschen = !S.admin ? '' : ist('ch-loeschen', c.id)
+    ? `<div class="zwei"><button class="btn out" data-a="edit-zu">Abbrechen</button><button class="btn rot" data-a="ch-loeschen" data-id="${esc(c.id)}">Löschen</button></div>`
+    : `<button class="mini" data-e="ch-loeschen" data-id="${esc(c.id)}" style="align-self:flex-start">Löschen</button>`;
+  return `<article class="ch ${st}"><div class="row"><span class="pill">${pill}</span><span class="small">${zeit}</span></div>
+    <h3><span aria-hidden="true">${CH_ICON[c.art]}</span> ${esc(c.titel)}</h3>
+    <p class="small">${CH_ART[c.art]} · ${esc(chTeilnehmerText(c))} · ${tagZeit(msVonZeit(c.start))} – ${tagZeit(msVonZeit(c.ende))}</p>
+    <p class="chtext">${esc(chBeschreibung(c))}</p>
+    ${c.preis ? `<div class="preis">🎁 Preis: <b>${esc(c.preis)}</b></div>` : ''}
+    ${inhalt}${siegZeile}${loeschen}</article>`;
+}
+
+function challengesSeite() {
+  const jetzt = Date.now(), alle = sichtbar(jetzt);
+  const gr = (st) => alle.filter((c) => chStatus(c, jetzt) === st).sort((a, b) => msVonZeit(a.start) - msVonZeit(b.start));
+  const laeuft = gr('laeuft'), bald = [...gr('demnaechst'), ...gr('versteckt')], vorbei = gr('beendet').reverse();
+  const teil = (t, l) => (l.length ? `<h3 class="abschnitt">${t}</h3>` + l.map((c) => chKarte(c, jetzt)).join('') : '');
+  return `<h2 class="num">Challenges <span aria-hidden="true">⚡</span></h2>
+  ${S.meldung ? `<p class="ok" role="status">${esc(S.meldung)}</p>` : ''}${fehlerZeile()}
+  ${S.admin ? (ist('ch-neu', 0) ? chFormular() : '<button class="btn" data-e="ch-neu" data-id="0">＋ Neue Challenge</button>') : ''}
+  ${teil('Läuft', laeuft)}${teil('Demnächst', bald)}${teil('Ruhmeshalle', vorbei)}
+  ${alle.length ? '' : '<p class="hinweis">Gerade gibt es keine Challenge. Die nächste kündigen wir hier an.</p>'}`;
+}
+
+// Banner über Mein Lauf und Live: laufende Challenges, an denen das Team teilnimmt (Admins: alle)
+function chBanner() {
+  const jetzt = Date.now(), ich = S.team?.uid;
+  return S.challenges.filter((c) => chStatus(c, jetzt) === 'laeuft' && (S.admin || teilnimmt(c, S.team))).slice(0, 3).map((c) => {
+    let info;
+    if (c.art === 'gemeinsam') info = `zusammen ${tausend(c.gesamt)} / ${tausend(c.ziel)}`;
+    else {
+      const z = chZeilen(c), i = z.findIndex((r) => r.id === ich);
+      if (c.art === 'zielmarke' && i >= 0) info = z[i].erreicht ? 'geschafft ✓' : `ihr ${z[i].wert} / ${tausend(c.ziel)}`;
+      else if (i >= 0) info = z[i].wert ? `ihr seid ${i + 1}.` : 'legt los!';
+      else info = z[0]?.wert ? `vorn: ${esc(z[0].name)}` : 'noch offen';
+    }
+    return `<button class="chb" data-t="chall"><span aria-hidden="true">${CH_ICON[c.art]}</span><span class="chb-tx"><span class="chb-t">${esc(c.titel)}</span>
+      <span class="chb-i">noch ${restText(msVonZeit(c.ende) - jetzt)} · ${info}</span></span><span class="chb-p" aria-hidden="true">›</span></button>`;
+  }).join('');
+}
+
+// ---------- Popups zu Challenges (je Gerät und Login gemerkt) ----------
+
+const gesehenKey = () => 'briq-gesehen-' + (S.user?.uid ?? S.team?.uid ?? 'x');
+const gesehen = () => { try { return new Set(JSON.parse(localStorage.getItem(gesehenKey()) ?? '[]')); } catch (e) { return new Set(); } };
+let popupZuletzt = '';
+
+// Was dieses Gerät noch nicht gezeigt hat: neue, gerade gestartete und frisch beendete Challenges
+function chNeuigkeiten() {
+  if (S.admin || !S.team) return [];
+  const jetzt = Date.now(), g = gesehen(), n = [];
+  for (const c of S.challenges) {
+    const st = chStatus(c, jetzt);
+    if (st === 'versteckt' || g.has(c.id + ':' + st)) continue;
+    if (st === 'beendet' && jetzt - msVonZeit(c.ende) > 3 * 86400000) continue;
+    const neu = !g.has(c.id + ':demnaechst') && !g.has(c.id + ':laeuft');
+    n.push({ c, st, art: st === 'beendet' ? 'vorbei' : neu ? 'neu' : 'start' });
+  }
+  return n.sort((a, b) => msVonZeit(a.c.start) - msVonZeit(b.c.start));
+}
+
+function chGesehen() {
+  const g = gesehen(), jetzt = Date.now();
+  for (const c of S.challenges) {
+    const st = chStatus(c, jetzt);
+    for (const s of ['demnaechst', 'laeuft', 'beendet']) { g.add(c.id + ':' + s); if (s === st) break; }
+  }
+  try { localStorage.setItem(gesehenKey(), JSON.stringify([...g].slice(-300))); } catch (e) { /* privat */ }
+}
+
+function chPopup() {
+  const n = chNeuigkeiten();
+  if (!n.length || S.screen !== 'app') return '';
+  const key = n.map((x) => x.c.id + x.st).join(','), neu = key !== popupZuletzt;
+  popupZuletzt = key;
+  const ich = S.team?.uid;
+  const gewonnen = n.some((x) => x.art === 'vorbei' && sieger(x.c).includes(ich));
+  if (neu && gewonnen) setTimeout(konfetti, 300);
+  const kopf = gewonnen ? ['🏆', 'Ihr habt gewonnen!'] : n.length > 1 ? ['📣', 'Neues bei den Challenges!'] : { neu: ['🆕', 'Neue Challenge!'], start: ['🚦', 'Challenge startet jetzt!'], vorbei: [gewonnen ? '🏆' : '🏁', gewonnen ? 'Ihr habt gewonnen!' : 'Challenge vorbei!'] }[n[0].art];
+  const eintraege = n.slice(0, 4).map(({ c, st, art }) => {
+    const sg = sieger(c);
+    const was = art === 'vorbei' ? (sg.length ? (c.art === 'gemeinsam' ? 'Geschafft – alle haben gewonnen!' : 'Sieger: ' + sg.map((id) => esc(S.teams[id]?.name ?? c.stand?.[id]?.name)).join(', ')) : 'Leider kein Sieger.')
+      : st === 'demnaechst' ? `Start ${tagZeit(msVonZeit(c.start))}` : `Läuft bis ${tagZeit(msVonZeit(c.ende))}`;
+    return `<li><span>${CH_ICON[c.art]}</span><span><b>${esc(c.titel)}</b><br>${esc(chBeschreibung(c))}<br><span class="small">${was}</span>
+      ${c.preis ? `<br><span class="preis-t">🎁 ${esc(c.preis)}</span>` : ''}</span></li>`;
+  }).join('');
+  return `<div class="dlg-hg${neu ? ' auf' : ''}"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+  <div class="dlg-em" aria-hidden="true">${kopf[0]}</div><h3 id="dlg-t">${kopf[1]}</h3><ul>${eintraege}</ul>
+  <div class="zwei"><button class="btn out" data-a="ch-zu">Später</button><button class="btn" data-a="ch-zu" data-ziel="chall">Ansehen</button></div></div></div>`;
+}
+
+// ---------- Neue Challenge (Admin) ----------
+
+const lokal = (ms) => { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+
+function chFormular() {
+  const t0 = Math.floor(Date.now() / 60000) * 60000; // Vorschlag: ab jetzt, 2 h
+  const teams = Object.entries(S.teams).sort((a, b) => (a[1].linie ?? 0) - (b[1].linie ?? 0));
+  return `<form id="f-ch" class="inl"><h3>Neue Challenge</h3>
+  <div><label for="ch-titel">Titel</label><input id="ch-titel" name="titel" maxlength="60" placeholder="z. B. Freitags-Sprint" required></div>
+  <div><label for="ch-art">Art</label><select id="ch-art" name="art">
+    <option value="sprint">⚡ Sprint – die meisten Briqs im Zeitraum</option>
+    <option value="zielmarke">🎯 Zielmarke – eine Briq-Zahl erreichen</option>
+    <option value="gemeinsam">🤝 Gemeinschaftsziel – alle zusammen</option></select></div>
+  <div data-nur="zielmarke gemeinsam"><label for="ch-ziel">Ziel (Briqs)</label><input id="ch-ziel" name="ziel" type="number" min="1" max="1000000" inputmode="numeric" value="250"></div>
+  <div class="zwei" data-nur="zielmarke"><div><label for="ch-wertung">Zählt</label><select id="ch-wertung" name="wertung"><option value="lauf">in einem Lauf</option><option value="summe">Summe im Zeitraum</option></select></div>
+    <div><label for="ch-sieg">Gewinner</label><select id="ch-sieg" name="sieg"><option value="erster">wer zuerst</option><option value="alle">alle, die es schaffen</option></select></div></div>
+  <div><div><label for="ch-start">Start</label><input id="ch-start" name="start" type="datetime-local" value="${lokal(t0)}" required></div>
+    <div style="margin-top:14px"><label for="ch-ende">Ende</label><input id="ch-ende" name="ende" type="datetime-local" value="${lokal(t0 + 2 * 3600000)}" required></div></div>
+  <div><label for="ch-ank">Ankündigen ab <span class="small">(leer = ab Start)</span></label><input id="ch-ank" name="ankuendigen" type="datetime-local"></div>
+  <div><label for="ch-teil">Wer macht mit?</label><select id="ch-teil" name="teilnehmer"><option value="alle">Alle Teams</option><option value="linien">Bestimmte Linien</option><option value="teams">Bestimmte Teams (z. B. Duell)</option></select></div>
+  <div class="haken" data-teil="linien">${S.linien.map((l) => `<label><input type="checkbox" id="ch-tl-${l.nr}" name="tl" value="${l.nr}"> ${esc(l.name)}</label>`).join('')}</div>
+  <div class="haken" data-teil="teams">${teams.map(([id, t]) => `<label><input type="checkbox" id="ch-tt-${sid(id)}" name="tt" value="${esc(id)}"> ${esc(t.name)}</label>`).join('')}</div>
+  <div><label for="ch-preis">Preis <span class="small">(optional)</span></label><input id="ch-preis" name="preis" maxlength="80" placeholder="z. B. Pizza fürs Siegerteam 🍕"></div>
+  <div class="zwei"><button type="button" class="btn out" data-a="edit-zu">Abbrechen</button><button class="btn" ${S.busy ? 'disabled' : ''}>Anlegen</button></div></form>`;
+}
+
+function chFormularAnpassen(f) {
+  const art = f.elements.namedItem('art').value, teil = f.elements.namedItem('teilnehmer').value;
+  f.querySelectorAll('[data-nur]').forEach((el) => { el.hidden = !el.dataset.nur.split(' ').includes(art); });
+  f.querySelectorAll('[data-teil]').forEach((el) => { el.hidden = el.dataset.teil !== teil; });
+}
+
 // ---------- Einstellungen (nur Admins) ----------
 
 const datum = (ms) => new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
@@ -391,7 +578,7 @@ function passwortErzeugen() {
 async function verwalten(daten, meldung, nachher) {
   S.busy = true; S.fehler = ''; S.meldung = ''; render();
   try {
-    await callVerwaltung(daten);
+    await (DEMO ? demo.verwaltung(daten) : callVerwaltung(daten));
     S.edit = null; S.meldung = meldung; S.leeren = true;
     if (nachher) nachher();
   } catch (err) { S.fehler = err.message || 'Aktion fehlgeschlagen.'; }
@@ -407,7 +594,7 @@ async function einstellungAbsenden(f) {
     if (!Number.isInteger(nr) || nr < 1 || nr > 999 || !name) { S.fehler = 'Bitte Nummer (1–999) und Namen angeben.'; render(); return; }
     if (f.id === 'f-linie-neu' && S.linien.some((l) => l.nr === nr)) { S.fehler = `Linie ${nr} gibt es schon.`; render(); return; }
     S.busy = true; S.fehler = ''; S.meldung = ''; render();
-    try { await setDoc(doc(db, 'linien', String(nr)), { name }, { merge: true }); S.edit = null; S.leeren = true; S.meldung = `Linie ${nr} gespeichert.`; }
+    try { await (DEMO ? demo.linie(nr, name) : setDoc(doc(db, 'linien', String(nr)), { name }, { merge: true })); S.edit = null; S.leeren = true; S.meldung = `Linie ${nr} gespeichert.`; }
     catch (err) { S.fehler = 'Speichern nicht möglich (' + err.code + ').'; }
     S.busy = false; render();
     return;
@@ -422,6 +609,14 @@ async function einstellungAbsenden(f) {
   if (f.id === 'f-pw') {
     const passwort = wert(f, 'pw'), t = S.teams[id];
     await verwalten({ aktion: 'passwortSetzen', uid: id, passwort }, '', () => { S.neuZugang = { benutzer: t?.benutzer ?? '(siehe Konsole)', name: t?.name ?? '', passwort }; });
+    return;
+  }
+  if (f.id === 'f-ch') {
+    const zeit = (n) => { const v = wert(f, n); return v ? new Date(v).getTime() : null; };
+    const art = wert(f, 'art'), ta = wert(f, 'teilnehmer');
+    const ids = [...f.querySelectorAll(`input[name="${ta === 'linien' ? 'tl' : 'tt'}"]:checked`)].map((x) => x.value);
+    await verwalten({ aktion: 'challengeAnlegen', titel: wert(f, 'titel').trim(), art, ziel: Number(wert(f, 'ziel')), wertung: wert(f, 'wertung'), sieg: wert(f, 'sieg'),
+      preis: wert(f, 'preis').trim(), start: zeit('start'), ende: zeit('ende'), ankuendigen: zeit('ankuendigen'), teilnehmer: { art: ta, ids } }, 'Challenge angelegt.');
     return;
   }
   if (f.id === 'f-korr') {
@@ -448,11 +643,12 @@ function render() {
   // Eingaben und Fokus über das Neuzeichnen retten (Einstellungen)
   const werte = {};
   if (S.leeren) bearbeitet.clear();
-  else if (alt) alt.querySelectorAll('input[id], select[id]').forEach((i) => { if (bearbeitet.has(i.id)) werte[i.id] = i.value; });
+  else if (alt) alt.querySelectorAll('input[id], select[id]').forEach((i) => { if (bearbeitet.has(i.id)) werte[i.id] = i.type === 'checkbox' ? i.checked : i.value; });
   S.leeren = false;
   const fokus = document.activeElement?.id, auswahl = document.activeElement?.selectionStart;
-  const T = S.admin ? [['live', '📡', 'Live'], ['rang', '🏆', 'Rangliste'], ['admin', '⚙️', 'Einstellungen']]
-    : [['start', '🏁', 'Mein Lauf'], ['live', '📡', 'Live'], ['rang', '🏆', 'Rangliste']];
+  const T = S.admin ? [['live', '📡', 'Live'], ['chall', '⚡', 'Challenges'], ['rang', '🏆', 'Rangliste'], ['admin', '⚙️', 'Admin']]
+    : [['start', '🏁', 'Mein Lauf'], ['live', '📡', 'Live'], ['chall', '⚡', 'Challenges'], ['rang', '🏆', 'Rangliste']];
+  const aktiveCh = S.challenges.filter((c) => chStatus(c, Date.now()) === 'laeuft').length;
   const kopfName = S.admin ? 'Administration' : S.team.name, kopfInfo = S.admin ? 'Einstellungen und Korrekturen' : linienName(S.team.linie);
   const abz = S.admin ? '<span class="ava" style="background:linear-gradient(135deg,#ffe08a,#d98327);color:#1a1207">⚙</span>' : ava(S.team.name, S.team.linie);
   const ansicht = [S.admin, S.tab, S.zeitraum, S.modus].join('|'), ein = ansicht !== letzteAnsicht;
@@ -461,11 +657,12 @@ function render() {
   app.innerHTML = `<div class="top"><div class="wer">${abz}<div><b class="num">${esc(kopfName)}</b>
   <span class="small">${esc(kopfInfo)} · v${VERSION}${EMU ? ' · Emulator' : ''}${DEMO ? ' · Demo' : ''}</span></div></div>
   ${LOGO}<button class="ghost aus" data-a="abmelden" aria-label="Abmelden" title="Abmelden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg></button></div>
-  <main class="${ein ? 'ein' : ''}">${S.tab === 'start' && !S.admin ? meinLauf() : S.tab === 'admin' && S.admin ? einstellungen() : S.tab === 'rang' ? rangliste() : live()}</main>
-  <nav>${T.map(([v, ic, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}"><span class="ic" aria-hidden="true">${ic}</span>${l}</button>`).join('')}</nav>
-  ${S.bestaetigen && S.team && S.tab === 'start' ? startDialog() : ''}`;
+  <main class="${ein ? 'ein' : ''}">${S.tab === 'start' && !S.admin ? meinLauf() : S.tab === 'admin' && S.admin ? einstellungen() : S.tab === 'rang' ? rangliste() : S.tab === 'chall' ? challengesSeite() : live()}</main>
+  <nav>${T.map(([v, ic, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}"><span class="ic" aria-hidden="true">${ic}</span>${l}${v === 'chall' && aktiveCh ? `<i class="zahl" aria-label="${aktiveCh} laufend">${aktiveCh}</i>` : ''}</button>`).join('')}</nav>
+  ${S.bestaetigen && S.team && S.tab === 'start' ? startDialog() : chPopup()}`;
   const m = app.querySelector('main'); if (m) m.scrollTop = scroll;
-  for (const [id, v] of Object.entries(werte)) { const el = document.getElementById(id); if (el) el.value = v; }
+  for (const [id, v] of Object.entries(werte)) { const el = document.getElementById(id); if (el) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } }
+  const chf = app.querySelector('#f-ch'); if (chf) chFormularAnpassen(chf);
   if (fokus) { const el = document.getElementById(fokus); if (el && el.tagName !== 'BUTTON') { el.focus(); try { if (auswahl != null) el.setSelectionRange(auswahl, auswahl); } catch (e) { /* select/number */ } } }
 }
 
@@ -474,7 +671,10 @@ function render() {
 let gedrueckt = false, gejubelt = false;
 const bearbeitet = new Set(); // vom Admin geänderte Eingabefelder (werden beim Neuzeichnen übernommen)
 app.addEventListener('input', (e) => { if (e.target.id && e.target.closest('main')) bearbeitet.add(e.target.id); });
-app.addEventListener('change', (e) => { if (e.target.id && e.target.closest('main')) bearbeitet.add(e.target.id); });
+app.addEventListener('change', (e) => {
+  if (e.target.id && e.target.closest('main')) bearbeitet.add(e.target.id);
+  if (e.target.closest('#f-ch')) chFormularAnpassen(e.target.closest('#f-ch'));
+});
 app.addEventListener('pointerdown', () => { gedrueckt = true; });
 addEventListener('pointerup', () => setTimeout(() => { gedrueckt = false; }, 0));
 
@@ -484,7 +684,7 @@ app.addEventListener('submit', async (e) => {
   const f = e.target, u = f.u.value.trim().toLowerCase(), pw = f.pw.value;
   if (!u || !pw) { S.loginFehler = 'Bitte Benutzername und Passwort eingeben.'; render(); return; }
   if (DEMO) {
-    S.loginFehler = demo?.anmelden(u) ? '' : 'Demo-Benutzer: biber, falke, eiche, hobel, fuchs oder wolf.';
+    S.loginFehler = demo?.anmelden(u) ? '' : 'Demo-Benutzer: biber, falke, eiche, hobel, fuchs, wolf oder chef.';
     render(); return;
   }
   S.busy = true; S.loginFehler = ''; render();
@@ -511,6 +711,8 @@ app.addEventListener('click', (e) => {
   if (d.a === 'edit-zu') { S.edit = null; S.fehler = ''; }
   if (d.a === 'zugang-zu') S.neuZugang = null;
   if (d.a === 'pw-neu') { const el = document.getElementById(d.ziel); if (el) { el.value = passwortErzeugen(); bearbeitet.add(el.id); } return; }
+  if (d.a === 'ch-loeschen') { verwalten({ aktion: 'challengeLoeschen', id: d.id }, 'Challenge gelöscht.'); return; }
+  if (d.a === 'ch-zu') { chGesehen(true); if (d.ziel) { S.tab = 'chall'; S.edit = null; } }
   if (d.a === 'team-loeschen') { verwalten({ aktion: 'teamLoeschen', uid: d.id }, 'Team gelöscht.'); return; }
   if (d.t) {
     S.tab = d.t; S.fehler = ''; S.meldung = ''; S.edit = null;
@@ -528,7 +730,7 @@ app.addEventListener('click', (e) => {
 });
 
 // Laufzeit und Restzeit jede Sekunde neu zeichnen (nicht während eines Tipps)
-setInterval(() => { if (S.screen === 'app' && S.tab !== 'admin' && !gedrueckt && !S.busy) render(); }, 1000);
+setInterval(() => { if (S.screen === 'app' && S.tab !== 'admin' && !S.edit && !gedrueckt && !S.busy) render(); }, 1000);
 // Nach Mitternacht die neuen Zeiträume abonnieren
 let heute = zeitraeume(new Date()).tag;
 setInterval(() => { const t = zeitraeume(new Date()).tag; if (t !== heute && S.user) { heute = t; abonnieren(S.user.uid, S.admin); } }, 60000);

@@ -16,7 +16,7 @@ Datenlogger an der Linie ──(je Briq ein Ereignis, HTTPS)──> Firestore �
 |---|---|
 | `web/` | Web-App (HTML/JS ohne Build-Schritt, Firebase Web-SDK vom CDN). Wird von GitHub Pages ausgeliefert. |
 | `web/config.js` | Firebase-Web-Konfiguration (**einmal eintragen**) und Anmelde-Domain |
-| `functions/` | Cloud Functions (Node 22, Region `europe-west3`): `starteLauf`, `verwaltung`, `briqEingang`, `schliesseLaeufe` |
+| `functions/` | Cloud Functions (Node 22, Region `europe-west3`): `starteLauf`, `verwaltung` (inkl. Challenges), `briqEingang`, `schliesseLaeufe` |
 | `firestore.rules` | Regeln: Teams lesen nur, IPCs legen nur Briqs ihrer Linie an, alles andere schreiben nur die Functions |
 | `firestore.indexes.json` | benötigte Indizes |
 | `tools/admin.mjs` | Zugänge für Teams und IPCs anlegen, Passwörter setzen, Liste |
@@ -173,11 +173,30 @@ Die App zeigt ihre Version auf der Anmeldeseite und oben unter dem Namen („v1.
 
 Ein Test prüft, dass beide übereinstimmen. Das `?v=` sorgt dafür, dass Browser die neue Version laden statt einer alten aus dem Zwischenspeicher.
 
+## Challenges
+
+Sonderwertungen neben den 8-h-Läufen, nur Admins legen sie an (Reiter „Challenges“ → „Neue Challenge“):
+
+| Art | Gewinnt |
+|---|---|
+| Sprint | die meisten Briqs im Zeitraum |
+| Zielmarke | wer die Zielzahl zuerst erreicht oder alle, die sie erreichen; gezählt in einem Lauf oder als Summe im Zeitraum |
+| Gemeinschaftsziel | alle, wenn die Teilnehmer zusammen die Zielzahl schaffen |
+
+Jede Challenge hat Start, Ende, optional „Ankündigen ab“ und einen Preis (Text). Teilnehmen können alle Teams, bestimmte
+Linien oder bestimmte Teams (Duell). Mehrere Challenges dürfen gleichzeitig laufen; ein Briq zählt für jede laufende
+Challenge, an der das Team des Laufs teilnimmt (maßgeblich ist die Zeit des Briqs). Der Start darf nicht in der
+Vergangenheit liegen, frühere Briqs werden nicht nachgezählt. Korrekturen der Briq-Anzahl wirken nicht auf Challenges.
+
+Die Function `briqEingang` zählt den Stand in `challenges/{id}` (Feld `stand` je Team, `gesamt`), die App zeigt Banner,
+Karten und einmalige Popups (je Gerät gemerkt) für neue, startende und beendete Challenges. Die Logik steht in
+`challenge.js` (gleiche Datei in `web/` und `functions/src/`).
+
 ## Demo
 
 Mit `?demo` am Link (z. B. `…/web/?demo`) läuft die App ohne Firebase mit erfundenen Linien, Teams und Läufen
-(`web/demo.js`). Anmelden mit biber, falke, eiche, hobel, fuchs oder wolf, Passwort egal. Die Briqs kommen
-beschleunigt, nichts wird gespeichert. Einstellungen gibt es in der Demo nicht.
+(`web/demo.js`). Anmelden mit biber, falke, eiche, hobel, fuchs oder wolf (Teams) oder chef (Admin), Passwort egal.
+Die Briqs kommen beschleunigt, Challenges und Einstellungen wirken nur im Browser, nichts wird gespeichert.
 
 ## Entwicklung und Test
 

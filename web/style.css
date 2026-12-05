@@ -2,7 +2,7 @@
    Linienfarben der Reihe nach aus --l1 … --l6. Barlow Condensed für Zahlen, Inter für Text.
    Endlos-Animationen nutzen animation-delay:var(--ph) (Phase, von app.js gesetzt), damit das
    sekündliche Neuzeichnen sie nicht neu startet; ihre Dauer teilt 6 s. */
-:root{
+:root{color-scheme:dark;
   --bg0:#090b12;--bg1:#111522;--card:rgba(255,255,255,.055);--card2:rgba(255,255,255,.09);--edge:rgba(255,255,255,.10);
   --ink:#f5f2ec;--mut:#9ba1b4;--wood:#e8ad5f;--red:#e3262f;
   --gold:#ffcc4d;--gold2:#e59a12;--silver:#e3e8f2;--silver2:#9aa6bb;--bronze:#f0a066;--bronze2:#a9572a;
@@ -85,9 +85,9 @@ select option{background:var(--bg1);color:var(--ink)}
 .ava{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font:800 19px/1 "Barlow Condensed",Inter,sans-serif;
   color:#fff;text-transform:uppercase;box-shadow:0 4px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35)}
 main{flex:1;overflow-y:auto;min-height:0;padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}
-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 12px max(12px,env(safe-area-inset-bottom));padding:6px;
+nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:0 12px max(12px,env(safe-area-inset-bottom));padding:6px;
   background:rgba(17,21,34,.85);border:1px solid var(--edge);border-radius:20px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-nav button{height:54px;border:0;background:transparent;font-size:13px;font-weight:600;color:var(--mut);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;transition:background .2s,color .2s}
+nav button{position:relative;height:54px;border:0;background:transparent;font-size:12px;font-weight:600;color:var(--mut);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;transition:background .2s,color .2s}
 nav button .ic{font-size:19px;line-height:1;filter:grayscale(1);opacity:.7}
 nav button[aria-pressed=true]{color:var(--ink);background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05))}
 nav button[aria-pressed=true] .ic{filter:none;opacity:1}
@@ -237,3 +237,39 @@ main>*,.top,nav{flex-shrink:0}
 .dlg-hg.auf .dlg{animation:dlgein .4s cubic-bezier(.2,1.1,.3,1)}
 @keyframes hgein{from{opacity:0}}
 @keyframes dlgein{from{transform:translateY(40px);opacity:0}}
+
+/* ---------- Challenges ---------- */
+nav .zahl{position:absolute;top:5px;right:calc(50% - 22px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;
+  font:700 11px/18px Inter,sans-serif;font-style:normal;box-shadow:0 0 10px rgba(227,38,47,.6)}
+.chb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:16px;font-size:14px;color:var(--ink);
+  background:linear-gradient(135deg,rgba(166,92,255,.28),rgba(79,125,255,.2));border:1px solid rgba(166,92,255,.5);box-shadow:0 6px 20px -8px rgba(166,92,255,.6)}
+.chb>span:first-child{font-size:20px}
+.chb{padding:8px 12px}
+.chb-tx{flex:1;display:flex;flex-direction:column;overflow:hidden;line-height:1.25}
+.chb-t{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chb-i{font-size:12px;color:#d6d0ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chb-p{font-size:22px;color:#d6d0ff}
+.abschnitt{font:800 italic 20px/1 "Barlow Condensed",Inter,sans-serif;text-transform:uppercase;color:var(--mut);margin-top:6px}
+.ch{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--edge);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.ch.laeuft{border-color:rgba(166,92,255,.55);background:linear-gradient(160deg,rgba(166,92,255,.16),rgba(255,255,255,.04) 60%);box-shadow:0 12px 34px -16px rgba(166,92,255,.7)}
+.ch.demnaechst,.ch.versteckt{border-style:dashed}
+.ch.beendet{opacity:.9}
+.ch h3{font:800 italic 26px/1.05 "Barlow Condensed",Inter,sans-serif;text-transform:uppercase}
+.ch .pill{background:rgba(255,255,255,.1)}
+.ch.laeuft .pill{background:rgba(166,92,255,.35)}
+.chtext{margin:0;font-size:15px}
+.preis{padding:10px 12px;border-radius:14px;font-size:14px;background:linear-gradient(135deg,rgba(255,204,77,.18),rgba(255,122,47,.12));border:1px solid rgba(255,204,77,.4)}
+.preis-t{color:var(--gold);font-weight:600}
+.sieg{padding:10px 12px;border-radius:14px;font-weight:700;color:#1a1207;background:linear-gradient(135deg,#ffe08a,var(--gold2))}
+.sieg.leer{background:rgba(255,255,255,.08);color:var(--mut);font-weight:600}
+.gm{display:flex;flex-direction:column;gap:8px}
+.gmz{font-size:40px;font-weight:800;line-height:1}
+.bar.gross{height:18px;border-radius:9px}
+.bar.gross i{background:linear-gradient(90deg,var(--l1),var(--l3),var(--l5),var(--l2));border-radius:9px}
+.rk.klein{padding:8px 10px;gap:10px;border-radius:12px}
+.rk.klein .p{font-size:18px;width:24px}
+.rk.klein .v{font-size:20px}
+.haken{display:flex;flex-wrap:wrap;gap:8px}
+.haken label{display:flex;align-items:center;gap:8px;margin:0;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);font-weight:500}
+.haken input{width:18px;height:18px;accent-color:var(--wood)}
+[hidden]{display:none !important}

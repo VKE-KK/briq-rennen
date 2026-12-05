@@ -59,6 +59,11 @@ service cloud.firestore {
       allow read: if darfLesen();
     }
 
+    // Challenges legen Admins über die Function "verwaltung" an; den Stand zählen die Functions.
+    match /challenges/{id} {
+      allow read: if darfLesen();
+    }
+
     // Briq-Ereignis vom Datenlogger: nur anlegen, nie ändern oder löschen, nur für die eigene Linie
     // (Custom Claim "ipc" = Liniennummer). Die feste Dokument-ID verhindert doppelte Ereignisse beim Nachsenden.
     match /briqs/{briqId} {
