@@ -214,3 +214,6 @@ form.inl{padding:14px}
   *,*::before,*::after{animation:none !important;transition:none !important}
 }
 .hero>*:not(.strecke){position:relative}
+.bahn.ohneziel::after{display:none}
+.rekord{align-self:flex-start;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;color:#1a1207;background:linear-gradient(135deg,#ffe08a,var(--gold2))}
+@supports (height:100dvh){.app{height:100dvh}}

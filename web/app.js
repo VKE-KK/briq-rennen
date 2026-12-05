@@ -11,7 +11,7 @@ import { firebaseConfig, ANMELDE_DOMAIN, REGION } from './config.js';
 import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
@@ -207,7 +207,10 @@ function fehlerZeile() { return S.fehler ? `<p class="fehler" role="alert">${esc
 
 function live() {
   const je = letzterJeLinie();
-  const max = Math.max(1, ...Object.values(je).map((l) => l.briqs ?? 0));
+  // Ziellinie = Monatsrekord (bester einzelner Lauf des Monats, laufende Läufe zählen mit).
+  // Eine feste Sollvorgabe gibt es nicht; ohne Rekord (Monatsanfang) wird am stärksten Lauf gemessen.
+  const rek = Object.values(S.rang.monat ?? {}).reduce((m, e) => ((e.best ?? 0) > m.best ? { best: e.best, name: e.name } : m), { best: 0, name: '' });
+  const ziel = rek.best > 0 ? rek.best : Math.max(1, ...Object.values(je).map((l) => l.briqs ?? 0));
   const titel = `<h2 class="num">Live <span class="live-led">LIVE</span></h2>`;
   if (!S.linien.length) return titel + `<p class="small">Noch keine Linien angelegt.</p>`;
   const heute = rangZeilen('tag', 'summe').reduce((s, r) => s + r.wert, 0);
@@ -216,15 +219,19 @@ function live() {
     const l = je[nr];
     if (l && laufInfo(l).aktiv && (l.briqs ?? 0) > 0 && (vorn == null || l.briqs > je[vorn].briqs)) vorn = nr;
   }
-  return titel + `<div class="gesamt"><div><span class="small">Heute auf allen Linien</span><b class="num" style="display:block">${heute}</b></div><span style="font-size:42px" aria-hidden="true">🧱</span></div>`
+  return titel + `<div class="gesamt"><div><span class="small">Heute auf allen Linien</span><b class="num" style="display:block">${heute}</b></div><span style="font-size:42px" aria-hidden="true">🧱</span></div>
+  <p class="small">${rek.best > 0 ? `🏁 Ziellinie = Monatsrekord: <b style="color:var(--gold)">${esc(rek.best)} Briqs</b> in einem Lauf (${esc(rek.name)}). Wer drüber kommt, setzt den neuen Rekord.`
+    : 'Diesen Monat gibt es noch keinen Rekord – der erste Lauf setzt die Ziellinie.'}</p>`
   + S.linien.map(({ nr: n, name }) => {
     const l = je[n], f = farbe(n);
     const kopfz = (wert, krone) => `<div class="row"><span class="nm"><span class="dot" style="background:${f};color:${f}"></span>${esc(name)}${krone ? ' <span class="krone" aria-label="führt">👑</span>' : ''}</span><span class="num wert">${wert}</span></div>`;
     if (!l) return `<div class="ln pause">${kopfz('–', false)}<span class="small">Noch kein Lauf.</span><div class="bahn"></div></div>`;
-    const i = laufInfo(l), briqs = l.briqs ?? 0;
+    const i = laufInfo(l), briqs = l.briqs ?? 0, rekord = rek.best > 0 && briqs >= rek.best;
+    const rest = rek.best > 0 && !rekord && i.aktiv ? ` · noch ${rek.best - briqs} bis Rekord` : '';
     return `<div class="ln ${i.aktiv ? 'laeuft' : 'pause'}${n === vorn ? ' fuehrt' : ''}">${kopfz(esc(briqs), n === vorn)}
     <div class="row"><span class="small" style="color:var(--ink)">${esc(l.teamName)}</span><span class="small">${i.aktiv ? 'noch ' + dauer(i.rest) : 'Pause · letzter Lauf ' + dauer(i.dauer)}</span></div>
-    <div class="bahn"><i class="spur" style="width:${Math.max(8, Math.round(briqs / max * 100))}%;background-color:${f};color:${f}"></i></div></div>`;
+    <div class="bahn${rek.best > 0 ? '' : ' ohneziel'}"><i class="spur" style="width:${Math.max(4, Math.min(100, Math.round(briqs / ziel * 100)))}%;background-color:${f};color:${f}"></i></div>
+    ${rekord ? `<span class="rekord">🏆 ${i.aktiv ? 'Auf Rekordkurs – das ist der Monatsrekord!' : 'Monatsrekord'}</span>` : rest ? `<span class="small">${rest.slice(3)}</span>` : ''}</div>`;
   }).join('');
 }
 
