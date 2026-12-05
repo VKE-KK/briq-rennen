@@ -10,6 +10,9 @@ import { getFunctions, connectFunctionsEmulator, httpsCallable }
 import { firebaseConfig, ANMELDE_DOMAIN, REGION } from './config.js';
 import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 
+// App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
+export const VERSION = '1.0.0';
+
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
 const fb = initializeApp(EMU ? { apiKey: 'demo', projectId: 'demo-briq-rennen', appId: 'demo' } : firebaseConfig);
@@ -120,7 +123,8 @@ function login() {
   <div><label for="pw">Passwort</label><input id="pw" name="pw" type="password" autocomplete="current-password" required></div>
   ${S.loginFehler ? `<p class="fehler" role="alert">${esc(S.loginFehler)}</p>` : ''}
   <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Anmelden …' : 'Anmelden'}</button>
-  <p class="small">Zugänge vergibt die Betreuung des Rennens. ${EMU ? 'Testbetrieb mit dem Firebase-Emulator.' : ''}</p></form>`;
+  <p class="small">Zugänge vergibt die Betreuung des Rennens. ${EMU ? 'Testbetrieb mit dem Firebase-Emulator.' : ''}</p>
+  <p class="small version">Version ${VERSION}</p></form>`;
 }
 
 function meinLauf() {
@@ -337,7 +341,7 @@ function render() {
   const fokus = document.activeElement?.id, auswahl = document.activeElement?.selectionStart;
   const T = S.admin ? [['live', 'Live'], ['rang', 'Rangliste'], ['admin', 'Einstellungen']] : [['start', 'Mein Lauf'], ['live', 'Live'], ['rang', 'Rangliste']];
   const kopfName = S.admin ? 'Administration' : S.team.name, kopfInfo = S.admin ? 'Einstellungen und Korrekturen' : linienName(S.team.linie);
-  app.innerHTML = `<div class="top"><div><b class="num">${esc(kopfName)}</b><span class="small">${esc(kopfInfo)}${EMU ? ' · Emulator' : ''}</span></div>
+  app.innerHTML = `<div class="top"><div><b class="num">${esc(kopfName)}</b><span class="small">${esc(kopfInfo)}${EMU ? ' · Emulator' : ''} · v${VERSION}</span></div>
   <button class="ghost" data-a="abmelden">Abmelden</button></div>
   <main>${S.tab === 'start' && !S.admin ? meinLauf() : S.tab === 'admin' && S.admin ? einstellungen() : S.tab === 'rang' ? rangliste() : live()}</main>
   <nav>${T.map(([v, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}">${l}</button>`).join('')}</nav>`;

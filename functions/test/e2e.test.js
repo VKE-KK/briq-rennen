@@ -105,6 +105,14 @@ test('Zeiträume: App und Functions nutzen dieselbe Datei', () => {
   assert.equal(a, b);
 });
 
+test('App-Version: app.js und index.html stimmen überein', () => {
+  const app = readFileSync(new URL('../../web/app.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8');
+  const v = app.match(/export const VERSION = '([0-9]+\.[0-9]+\.[0-9]+)'/)?.[1];
+  assert.ok(v, 'VERSION in app.js');
+  assert.ok(html.includes(`app.js?v=${v}`) && html.includes(`style.css?v=${v}`), 'index.html lädt dieselbe Version');
+});
+
 test('Zeiträume: Tag, ISO-Woche, Monat in Europe/Berlin', () => {
   assert.deepEqual(zeitraeume(new Date('2026-12-05T10:00:00Z')), { tag: 'tag-2026-12-05', woche: 'woche-2026-W49', monat: 'monat-2026-12' });
   // 23:30 UTC am 31.12. ist in Berlin schon der 1.1.

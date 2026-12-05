@@ -165,6 +165,14 @@ Referenz-Umsetzung: `tools/briq-sender.mjs`.
 
 Benötigte Hosts am IPC: `identitytoolkit.googleapis.com`, `securetoken.googleapis.com`, `firestore.googleapis.com`.
 
+## Version
+
+Die App zeigt ihre Version auf der Anmeldeseite und oben unter dem Namen („v1.0.0“). Bei jeder Änderung an `web/`:
+- `VERSION` in `web/app.js` hochzählen,
+- dieselbe Nummer in `web/index.html` bei `app.js?v=` und `style.css?v=` eintragen.
+
+Ein Test prüft, dass beide übereinstimmen. Das `?v=` sorgt dafür, dass Browser die neue Version laden statt einer alten aus dem Zwischenspeicher.
+
 ## Entwicklung und Test
 
 Voraussetzungen: Node 22 und Java 21 für die Firebase-Emulatoren.
