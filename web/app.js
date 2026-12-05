@@ -12,7 +12,7 @@ import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 import { chStatus, teilnimmt, sieger, msVonZeit } from './challenge.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.7.0';
+export const VERSION = '1.7.1';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
