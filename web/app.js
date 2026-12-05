@@ -11,7 +11,7 @@ import { firebaseConfig, ANMELDE_DOMAIN, REGION } from './config.js';
 import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.3.0';
+export const VERSION = '1.3.1';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');

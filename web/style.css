@@ -81,7 +81,7 @@ select option{background:var(--bg1);color:var(--ink)}
 .ghost{height:38px;padding:0 12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);border-radius:10px;font-size:13px;color:#d9dce6;flex:none}
 .ava{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font:800 19px/1 "Barlow Condensed",Inter,sans-serif;
   color:#fff;text-transform:uppercase;box-shadow:0 4px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35)}
-main{flex:1;overflow-y:auto;padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}
+main{flex:1;overflow-y:auto;min-height:0;padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}
 nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 12px max(12px,env(safe-area-inset-bottom));padding:6px;
   background:rgba(17,21,34,.85);border:1px solid var(--edge);border-radius:20px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 nav button{height:54px;border:0;background:transparent;font-size:13px;font-weight:600;color:var(--mut);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;transition:background .2s,color .2s}
@@ -217,3 +217,5 @@ form.inl{padding:14px}
 .bahn.ohneziel::after{display:none}
 .rekord{align-self:flex-start;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;color:#1a1207;background:linear-gradient(135deg,#ffe08a,var(--gold2))}
 @supports (height:100dvh){.app{height:100dvh}}
+/* Inhalte in main nie stauchen – lieber scrollen (sonst wird z. B. die Lauf-Karte auf kleinen Bildschirmen abgeschnitten) */
+main>*,.top,nav{flex-shrink:0}
