@@ -41,10 +41,10 @@ async function login(email, pw) {
   return j.idToken;
 }
 
-async function aufruf(name, token) {
+async function aufruf(name, token, data = {}) {
   const r = await fetch(`${FN}/${name}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ data: {} })
+    body: JSON.stringify({ data })
   });
   const j = await r.json();
   return { ok: r.ok, ...j };
@@ -94,6 +94,9 @@ before(async () => {
   T.fremd = await login('fremd@briq-rennen.local', 'geheim123');
   T.tOhne = await login('ohne@briq-rennen.local', 'geheim123');
   T.ipc7 = await login('ipc-linie7@briq-rennen.local', 'geheim123');
+  T.admin = await nutzer('chef@briq-rennen.local');
+  await db.doc(`admins/${T.admin}`).set({ name: 'chef' });
+  T.tAdmin = await login('chef@briq-rennen.local', 'geheim123');
 });
 
 test('Zeiträume: App und Functions nutzen dieselbe Datei', () => {
@@ -204,7 +207,7 @@ test('Ablauf: nach 8 h beendet, nachgesendete Briqs werden nachgezählt', async 
   const z = zeitraeume(start.toDate());
   await ref.set({ team: T.eiche, teamName: 'Team Eiche', linie: 2, start, endeGeplant: Timestamp.fromMillis(start.toMillis() + LAUFDAUER_MS),
     ende: null, grund: null, briqs: 0, abgeschlossen: false, ...z });
-  await db.doc('linien/2').set({ laufId: ref.id, team: T.eiche, teamName: 'Team Eiche' });
+  await db.doc('linien/2').set({ laufId: ref.id, team: T.eiche, teamName: 'Team Eiche' }, { merge: true });
 
   // zwei Briqs im Lauf, einer nach den 8 h (gehört nicht dazu)
   assert.equal((await briq(T.ipc2, 2, start.toMillis() + 3600e3)).status, 200);
@@ -227,4 +230,82 @@ test('Ablauf: nach 8 h beendet, nachgesendete Briqs werden nachgezählt', async 
   const r = (await db.doc(`rangliste/${z.tag}`).get()).data().teams[T.eiche];
   assert.equal(r.summe, 3);
   assert.equal(r.best, 3);
+});
+
+async function schreibeLinie(token, nr, felder) {
+  const fields = Object.fromEntries(Object.entries(felder).map(([k, v]) => [k, { stringValue: v }]));
+  const r = await fetch(`${FS}/linien/${nr}?${Object.keys(felder).map((k) => 'updateMask.fieldPaths=' + k).join('&')}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ fields })
+  });
+  return r.status;
+}
+
+test('Verwaltung: Linien nur durch Admins, nur das Feld name', async () => {
+  assert.equal(await schreibeLinie(T.tAdmin, 3, { name: 'Linie 3' }), 200, 'Admin legt Linie 3 an');
+  assert.equal(await schreibeLinie(T.tAdmin, 3, { name: 'Linie Drei' }), 200, 'Admin benennt um');
+  assert.equal((await db.doc('linien/3').get()).get('name'), 'Linie Drei');
+  assert.equal(await schreibeLinie(T.tBiber, 5, { name: 'X' }), 403, 'Team darf keine Linien anlegen');
+  assert.equal(await schreibeLinie(T.tAdmin, 1, { laufId: 'x' }), 403, 'Admin darf den aktiven Lauf nicht setzen');
+  assert.equal(await schreibeLinie(T.tAdmin, 'abc', { name: 'X' }), 403, 'Linien-ID nur Zahl');
+  assert.equal(await leseRest('teams', T.tAdmin), 200, 'Admin liest Teams');
+  assert.equal(await leseRest(`admins/${T.admin}`, T.tBiber), 403, 'Team liest keine fremden Admin-Einträge');
+});
+
+test('Verwaltung: Teams anlegen, ändern, Passwort, löschen', async () => {
+  assert.equal((await aufruf('verwaltung', T.tBiber, { aktion: 'teamAnlegen' })).error?.status, 'PERMISSION_DENIED', 'nur Admins');
+  const neu = await aufruf('verwaltung', T.tAdmin, { aktion: 'teamAnlegen', benutzer: 'Hobel', name: 'Team Hobel', linie: 3, passwort: 'hobel12345' });
+  assert.ok(neu.ok, JSON.stringify(neu));
+  const uid = neu.result.uid;
+  assert.deepEqual((await db.doc(`teams/${uid}`).get()).data(), { name: 'Team Hobel', linie: 3, benutzer: 'hobel' });
+  await login('hobel@briq-rennen.local', 'hobel12345');
+  assert.equal((await aufruf('verwaltung', T.tAdmin, { aktion: 'teamAnlegen', benutzer: 'hobel', name: 'X', linie: 3, passwort: 'hobel12345' })).error?.status, 'ALREADY_EXISTS');
+  assert.equal((await aufruf('verwaltung', T.tAdmin, { aktion: 'teamAnlegen', benutzer: 'neu', name: 'X', linie: 9, passwort: 'hobel12345' })).error?.status, 'FAILED_PRECONDITION', 'Linie fehlt');
+  assert.equal((await aufruf('verwaltung', T.tAdmin, { aktion: 'teamAnlegen', benutzer: 'neu', name: 'X', linie: 3, passwort: 'kurz' })).error?.status, 'INVALID_ARGUMENT', 'Passwort zu kurz');
+
+  const ae = await aufruf('verwaltung', T.tAdmin, { aktion: 'teamAendern', uid, name: 'Team Hobel 2', linie: 2 });
+  assert.ok(ae.ok, JSON.stringify(ae));
+  assert.deepEqual((await db.doc(`teams/${uid}`).get()).data(), { name: 'Team Hobel 2', linie: 2, benutzer: 'hobel' });
+
+  assert.ok((await aufruf('verwaltung', T.tAdmin, { aktion: 'passwortSetzen', uid, passwort: 'neuesPasswort1' })).ok);
+  await login('hobel@briq-rennen.local', 'neuesPasswort1');
+
+  assert.ok((await aufruf('verwaltung', T.tAdmin, { aktion: 'teamLoeschen', uid })).ok);
+  assert.equal((await db.doc(`teams/${uid}`).get()).exists, false);
+  await assert.rejects(auth.getUser(uid));
+});
+
+test('Verwaltung: Briq-Anzahl korrigieren, bleibt beim Nachzählen', async () => {
+  const z = zeitraeume(new Date());
+  const vorher = (await db.doc(`rangliste/${z.tag}`).get()).data().teams[T.falke];
+  const lauf = (await db.collection('laeufe').where('team', '==', T.falke).get()).docs[0];
+  assert.equal(lauf.get('briqs'), 2);
+
+  assert.equal((await aufruf('verwaltung', T.tFalke, { aktion: 'laufKorrigieren', laufId: lauf.id, richtig: 50, grund: 'x' })).error?.status, 'PERMISSION_DENIED');
+  assert.equal((await aufruf('verwaltung', T.tAdmin, { aktion: 'laufKorrigieren', laufId: lauf.id, richtig: 5, grund: '' })).error?.status, 'INVALID_ARGUMENT');
+
+  const k = await aufruf('verwaltung', T.tAdmin, { aktion: 'laufKorrigieren', laufId: lauf.id, richtig: 5, grund: 'Zähler nach Störung' });
+  assert.ok(k.ok, JSON.stringify(k));
+  let l = (await lauf.ref.get()).data();
+  assert.equal(l.briqs, 5);
+  assert.equal(l.korrektur, 3);
+  assert.equal(l.korrekturen.length, 1);
+  assert.equal(l.korrekturen[0].grund, 'Zähler nach Störung');
+  let r = (await db.doc(`rangliste/${z.tag}`).get()).data().teams[T.falke];
+  assert.equal(r.summe, vorher.summe + 3);
+  assert.equal(r.best, 5);
+
+  // Nachzählen (z. B. nach nachgesendetem Briq) behält die Korrektur
+  await logik.abschliessen(db, lauf.id);
+  assert.equal((await lauf.ref.get()).get('briqs'), 5);
+
+  // Korrektur nach unten: bester Lauf wird neu bestimmt
+  assert.ok((await aufruf('verwaltung', T.tAdmin, { aktion: 'laufKorrigieren', laufId: lauf.id, richtig: 1, grund: 'doch weniger' })).ok);
+  l = (await lauf.ref.get()).data();
+  assert.equal(l.briqs, 1);
+  assert.equal(l.korrektur, -1);
+  assert.equal(l.korrekturen.length, 2);
+  r = (await db.doc(`rangliste/${z.tag}`).get()).data().teams[T.falke];
+  assert.equal(r.summe, vorher.summe - 1);
+  assert.equal(r.best, 1);
 });

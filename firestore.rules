@@ -17,20 +17,46 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/teams/$(request.auth.uid));
     }
 
+    // Administrator = Login mit Dokument admins/{uid} (nur in der Konsole anzulegen).
+    function istAdmin() {
+      return angemeldet()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function darfLesen() {
+      return istTeam() || istAdmin();
+    }
+
+    match /admins/{uid} {
+      allow read: if angemeldet() && request.auth.uid == uid;
+    }
+
     match /teams/{uid} {
-      allow read: if istTeam();
+      allow read: if darfLesen();
     }
 
     match /laeufe/{laufId} {
-      allow read: if istTeam();
+      allow read: if darfLesen();
     }
 
+    // Linien: Admins legen sie an und benennen sie um (nur das Feld "name"); den aktiven Lauf schreiben die Functions.
     match /linien/{nr} {
-      allow read: if istTeam();
+      allow read: if darfLesen();
+      allow create: if istAdmin()
+        && nr.matches('[1-9][0-9]{0,2}')
+        && request.resource.data.keys().hasOnly(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40;
+      allow update: if istAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40;
     }
 
     match /rangliste/{zeitraum} {
-      allow read: if istTeam();
+      allow read: if darfLesen();
     }
 
     // Briq-Ereignis vom Datenlogger: nur anlegen, nie ändern oder löschen, nur für die eigene Linie

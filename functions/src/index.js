@@ -7,6 +7,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
 import * as logik from './logik.js';
 
 setGlobalOptions({ region: 'europe-west3', maxInstances: 3 });
@@ -29,6 +30,9 @@ export const starteLauf = onCall((req) => alsAufruf(req, logik.starteLauf));
 
 /** App: eigenen laufenden Lauf stoppen. */
 export const stoppeLauf = onCall((req) => alsAufruf(req, logik.stoppeLauf));
+
+/** Einstellungsseite (nur Admins): Teams anlegen/ändern/löschen, Passwörter, Korrektur der Briq-Anzahl. */
+export const verwaltung = onCall((req) => alsAufruf(req, (d, uid) => logik.verwaltung(d, getAuth(), uid, req.data ?? {})));
 
 /** Datenlogger hat einen Briq gemeldet. */
 export const briqEingang = onDocumentCreated('briqs/{briqId}', async (event) => {

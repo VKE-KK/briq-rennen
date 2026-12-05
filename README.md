@@ -38,9 +38,10 @@ Datenlogger an der Linie ──(je Briq ein Ereignis, HTTPS)──> Firestore �
 
 | Sammlung | Inhalt | Schreibt |
 |---|---|---|
-| `teams/{uid}` | `name`, `linie` | `tools/admin.mjs` |
+| `teams/{uid}` | `name`, `linie`, `benutzer` | Einstellungsseite (Function `verwaltung`), `tools/admin.mjs` |
+| `admins/{uid}` | `name` | nur Konsole bzw. `tools/admin.mjs` |
 | `briqs/{linie<N>_<ms>_<nr>}` | `linie`, `zeit` | IPC der Linie (nur anlegen) |
-| `laeufe/{id}` | Team, Linie, `start`, `endeGeplant`, `ende`, `grund`, `briqs`, Zeiträume | Functions |
+| `laeufe/{id}` | Team, Linie, `start`, `endeGeplant`, `ende`, `grund`, `briqs`, `korrektur`, `korrekturen`, Zeiträume | Functions |
 | `linien/{nr}` | `name` (Anzeige); dazu der aktive Lauf | `name`: `tools/admin.mjs` bzw. Konsole; Lauf: Functions |
 | `rangliste/{tag-…\|woche-…\|monat-…}` | je Team `summe`, `best`, `laeufe` | Functions |
 
@@ -97,6 +98,18 @@ Für die Functions, erst mit Blaze-Tarif:
 - Unter Settings → Secrets and variables → Actions → **Variables** die Variable `DEPLOY_FUNCTIONS` mit dem Wert `true` anlegen.
 
 ### 3. Linien und Zugänge anlegen
+
+**Einstellungsseite in der App:** Wer als Administrator angemeldet ist, sieht den Reiter **Einstellungen**. Dort kann er
+- Linien anlegen und umbenennen,
+- Teams anlegen, ändern und löschen und ihre Passwörter neu setzen,
+- die Briq-Anzahl eines Laufs korrigieren, mit Grund. Die Korrektur gilt auch für die Ranglisten und bleibt beim Nachzählen erhalten.
+
+Teams, Passwörter und Korrekturen laufen über die Function `verwaltung` und funktionieren deshalb erst mit dem Blaze-Tarif.
+Den **ersten Administrator** legst du in der Konsole an:
+1. Authentication → Nutzer hinzufügen: `<name>@briq-rennen.local` + Passwort.
+2. Firestore → Sammlung `admins` → Dokument-ID = UID dieses Nutzers → Feld `name` (string).
+
+Per Skript geht es mit `node admin.mjs --projekt <id> admin <name>`.
 
 **In der Firebase-Konsole**, ohne Skript:
 - **Linie:** Firestore → Sammlung `linien` → Dokument-ID = Nummer der Linie (`1`, `2`, …) → Feld `name` (string), z. B. `Linie 1`.

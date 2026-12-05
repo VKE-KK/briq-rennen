@@ -8,6 +8,7 @@
 // Befehle:
 //   linie <nr> "<Anzeigename>"                      Linie anlegen/umbenennen (linien/{nr}), z. B. linie 4 "Linie 4"
 //   team <name> "<Anzeigename>" <linie> [passwort]   Team-Login anlegen/ändern + teams/{uid}
+//   admin <name> [passwort]                        Admin-Login für die Einstellungsseite (admins/{uid})
 //   ipc <linie> [passwort]                          IPC-Login ipc-linie<N> anlegen/ändern, Claim ipc=<N>
 //   passwort <name> [passwort]                      Passwort neu setzen
 //   loeschen <name>                                 Login und Team-Dokument löschen (Läufe bleiben)
@@ -84,8 +85,14 @@ try {
     const n = await linieOk(linie);
     const r = await loginSetzen(name, pw);
     await auth.setCustomUserClaims(r.user.uid, null);
-    await db.doc(`teams/${r.user.uid}`).set({ name: anzeige, linie: n });
+    await db.doc(`teams/${r.user.uid}`).set({ name: anzeige, linie: n, benutzer: name.toLowerCase() });
     console.log(`Team "${anzeige}" (Linie ${n}): Benutzername ${name.toLowerCase()}, Passwort ${r.pw}`);
+  } else if (befehl === 'admin') {
+    const [name, pw] = rest;
+    if (!name) throw new Error('admin <name> [passwort]');
+    const r = await loginSetzen(name, pw);
+    await db.doc(`admins/${r.user.uid}`).set({ name });
+    console.log(`Admin ${name.toLowerCase()}: Passwort ${r.pw}`);
   } else if (befehl === 'ipc') {
     const [linie, pw] = rest;
     const n = await linieOk(linie);
@@ -109,14 +116,15 @@ try {
     for (const d of linien.docs) if (d.get('name')) console.log(`Linie ${d.id}: "${d.get('name')}"`);
     const teams = await db.collection('teams').get();
     const t = Object.fromEntries(teams.docs.map((d) => [d.id, d.data()]));
+    const admins = new Set((await db.collection('admins').get()).docs.map((d) => d.id));
     const { users } = await auth.listUsers(1000);
     for (const u of users) {
-      const info = t[u.uid] ? `Team "${t[u.uid].name}", Linie ${t[u.uid].linie}`
+      const info = admins.has(u.uid) ? 'Administrator' : t[u.uid] ? `Team "${t[u.uid].name}", Linie ${t[u.uid].linie}`
         : u.customClaims?.ipc ? `IPC Linie ${u.customClaims.ipc}` : 'ohne Rolle';
       console.log(`${u.email.padEnd(32)} ${info}`);
     }
   } else {
-    console.log('Befehle: linie, team, ipc, passwort, loeschen, liste (Details im Kopf der Datei).');
+    console.log('Befehle: linie, team, admin, ipc, passwort, loeschen, liste (Details im Kopf der Datei).');
   }
   process.exit(0);
 } catch (e) {

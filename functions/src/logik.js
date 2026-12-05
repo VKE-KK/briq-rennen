@@ -126,12 +126,13 @@ export async function abschliessen(db, laufId) {
     .where('zeit', '>=', lauf.start)
     .where('zeit', '<', lauf.ende)
     .count().get();
-  const anzahl = agg.data().count;
+  const gezaehlt = agg.data().count;
 
   await db.runTransaction(async (tx) => {
     const akt = (await tx.get(ref)).data();
     const ids = zeitraumIds(akt);
     const rl = await Promise.all(ids.map((id) => tx.get(db.doc(`rangliste/${id}`))));
+    const anzahl = Math.max(0, gezaehlt + (akt.korrektur ?? 0)); // Korrektur eines Admins bleibt beim Nachzählen erhalten
     const delta = anzahl - (akt.briqs ?? 0);
     tx.update(ref, { briqs: anzahl, abgeschlossen: true });
     ids.forEach((id, i) => {
@@ -206,4 +207,117 @@ export async function schliesseLaeufe(db, jetzt = Timestamp.now()) {
     }
   }
   return erledigt;
+}
+
+// ---------------------------------------------------------------- Verwaltung (nur Admins)
+
+async function istAdmin(db, uid) {
+  return (await db.doc(`admins/${uid}`).get()).exists;
+}
+
+async function linieMussExistieren(db, linie) {
+  if (!Number.isInteger(linie) || linie < 1) throw new Fehler('invalid-argument', 'Ungültige Linie.');
+  const l = await db.doc(`linien/${linie}`).get();
+  if (!l.exists || !l.get('name')) throw new Fehler('failed-precondition', `Linie ${linie} ist nicht angelegt.`);
+}
+
+const BENUTZER = /^[a-z0-9][a-z0-9._-]{1,30}$/;
+function pruefePasswort(pw) {
+  if (typeof pw !== 'string' || pw.length < 8 || pw.length > 64) throw new Fehler('invalid-argument', 'Das Passwort braucht 8 bis 64 Zeichen.');
+}
+function pruefeName(name) {
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 40) throw new Fehler('invalid-argument', 'Der Name braucht 1 bis 40 Zeichen.');
+  return name.trim();
+}
+
+/** Bester Lauf je Zeitraum neu bestimmen (nach einer Korrektur nach unten). */
+async function bestNeu(db, team, lauf) {
+  for (const feld of ['tag', 'woche', 'monat']) {
+    const q = await db.collection('laeufe').where('team', '==', team).where(feld, '==', lauf[feld]).get();
+    const best = Math.max(0, ...q.docs.map((d) => d.get('briqs') ?? 0));
+    await db.doc(`rangliste/${lauf[feld]}`).set({ teams: { [team]: { best } } }, { merge: true });
+  }
+}
+
+/** Briq-Anzahl eines Laufs von Hand richtigstellen. Die Korrektur bleibt beim Nachzählen erhalten. */
+export async function laufKorrigieren(db, adminUid, { laufId, richtig, grund }, jetzt = Timestamp.now()) {
+  if (typeof laufId !== 'string' || !laufId) throw new Fehler('invalid-argument', 'Lauf fehlt.');
+  if (!Number.isInteger(richtig) || richtig < 0 || richtig > 100000) throw new Fehler('invalid-argument', 'Die Anzahl muss eine ganze Zahl ab 0 sein.');
+  if (typeof grund !== 'string' || !grund.trim() || grund.length > 200) throw new Fehler('invalid-argument', 'Bitte einen Grund angeben (bis 200 Zeichen).');
+  const ref = db.doc(`laeufe/${laufId}`);
+  const lauf = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists) throw new Fehler('not-found', 'Lauf nicht gefunden.');
+    const l = s.data();
+    const ids = zeitraumIds(l);
+    const rl = await Promise.all(ids.map((id) => tx.get(db.doc(`rangliste/${id}`))));
+    const alt = l.briqs ?? 0;
+    const gezaehlt = alt - (l.korrektur ?? 0);
+    tx.update(ref, {
+      briqs: richtig,
+      korrektur: richtig - gezaehlt,
+      korrekturen: FieldValue.arrayUnion({ am: jetzt, von: adminUid, vorher: alt, nachher: richtig, grund: grund.trim() })
+    });
+    ids.forEach((id, i) => {
+      const best = Math.max(rl[i].get(`teams.${l.team}.best`) ?? 0, richtig);
+      tx.set(db.doc(`rangliste/${id}`),
+        { teams: { [l.team]: { name: l.teamName, linie: l.linie, summe: FieldValue.increment(richtig - alt), best } } },
+        { merge: true });
+    });
+    return l;
+  });
+  await bestNeu(db, lauf.team, lauf);
+  return { laufId, briqs: richtig };
+}
+
+/** Aufruf der Einstellungsseite: { aktion, ... } */
+export async function verwaltung(db, auth, adminUid, daten = {}, domain = 'briq-rennen.local') {
+  if (!(await istAdmin(db, adminUid))) throw new Fehler('permission-denied', 'Nur für Administratoren.');
+  const { aktion } = daten;
+
+  if (aktion === 'teamAnlegen') {
+    const benutzer = String(daten.benutzer ?? '').trim().toLowerCase();
+    if (!BENUTZER.test(benutzer)) throw new Fehler('invalid-argument', 'Benutzername: 2–31 Zeichen, nur a–z, 0–9, Punkt, Strich, Unterstrich.');
+    const name = pruefeName(daten.name);
+    await linieMussExistieren(db, daten.linie);
+    pruefePasswort(daten.passwort);
+    let user;
+    try {
+      user = await auth.createUser({ email: `${benutzer}@${domain}`, password: daten.passwort, emailVerified: true });
+    } catch (e) {
+      if (e.code === 'auth/email-already-exists') throw new Fehler('already-exists', 'Diesen Benutzernamen gibt es schon.');
+      throw e;
+    }
+    await db.doc(`teams/${user.uid}`).set({ name, linie: daten.linie, benutzer });
+    return { uid: user.uid };
+  }
+
+  if (aktion === 'teamAendern') {
+    const ref = db.doc(`teams/${daten.uid}`);
+    if (!daten.uid || !(await ref.get()).exists) throw new Fehler('not-found', 'Team nicht gefunden.');
+    const neu = { name: pruefeName(daten.name) };
+    await linieMussExistieren(db, daten.linie);
+    neu.linie = daten.linie;
+    await ref.update(neu);
+    return { uid: daten.uid };
+  }
+
+  if (aktion === 'passwortSetzen') {
+    pruefePasswort(daten.passwort);
+    if (!daten.uid || !(await db.doc(`teams/${daten.uid}`).get()).exists) throw new Fehler('not-found', 'Team nicht gefunden.');
+    await auth.updateUser(daten.uid, { password: daten.passwort });
+    return { uid: daten.uid };
+  }
+
+  if (aktion === 'teamLoeschen') {
+    const ref = db.doc(`teams/${daten.uid}`);
+    if (!daten.uid || !(await ref.get()).exists) throw new Fehler('not-found', 'Team nicht gefunden.');
+    await ref.delete();
+    try { await auth.deleteUser(daten.uid); } catch (e) { if (e.code !== 'auth/user-not-found') throw e; }
+    return { uid: daten.uid };
+  }
+
+  if (aktion === 'laufKorrigieren') return laufKorrigieren(db, adminUid, daten);
+
+  throw new Fehler('invalid-argument', 'Unbekannte Aktion.');
 }
