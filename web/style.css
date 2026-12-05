@@ -304,3 +304,14 @@ nav .zahl{position:absolute;top:5px;right:calc(50% - 22px);min-width:18px;height
 .punkte i{width:8px;height:8px;border-radius:4px;background:rgba(255,255,255,.25);transition:width .3s}
 .punkte i.an{width:24px;background:var(--wood)}
 .intro .knopfleiste{align-self:stretch}
+
+/* Anmeldung auf niedrigen Bildschirmen (z. B. In-App-Browser mit eigener Leiste): nichts stauchen, lieber scrollen */
+.app{overflow-y:auto}
+.hero,.glas,.fuss{flex-shrink:0}
+@media (max-height:760px){
+  .hero{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:20px}
+  .hero .logo{margin-bottom:18px;height:18px}
+  h1{font-size:50px}
+  .hero p{font-size:15px}
+  form{gap:10px}
+}
