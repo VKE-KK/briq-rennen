@@ -2,10 +2,12 @@
 // geschützt wird alles über Anmeldung und Firestore-Regeln. Zu finden in der Firebase-Konsole unter
 // Projekteinstellungen > Allgemein > Meine Apps > Web-App > SDK-Einrichtung (Konfiguration).
 export const firebaseConfig = {
-  apiKey: 'HIER-EINTRAGEN',
-  authDomain: 'HIER-EINTRAGEN.firebaseapp.com',
-  projectId: 'HIER-EINTRAGEN',
-  appId: 'HIER-EINTRAGEN'
+  apiKey: 'AIzaSyBAsjyaA_prDwsuT0O2kkScMijWdJDqw7s',
+  authDomain: 'briq-rennen.firebaseapp.com',
+  projectId: 'briq-rennen',
+  storageBucket: 'briq-rennen.firebasestorage.app',
+  messagingSenderId: '594684934716',
+  appId: '1:594684934716:web:aa5f90b7a119e28883e139'
 };
 
 // Teams melden sich mit einem kurzen Namen an (z. B. "biber"). Firebase braucht eine E-Mail-Adresse:
