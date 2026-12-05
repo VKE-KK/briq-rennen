@@ -48,8 +48,8 @@ export function starte(S, render) {
       teilnehmer: { art: 'teams', ids: ['biber', 'eiche'] }, preis: 'Kuchen vom Chef 🎂',
       stand: { biber: { name: 'Team Biber', linie: 1, wert: 118 }, eiche: { name: 'Team Eiche', linie: 2, wert: 104 } }, gesamt: 222 }
   ];
-  // In der Demo jedes Mal wieder alle Popups zeigen
-  try { Object.keys(localStorage).filter((k) => k.startsWith('briq-gesehen-')).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* privat */ }
+  // In der Demo jedes Mal wieder Einführung und alle Popups zeigen
+  try { Object.keys(localStorage).filter((k) => k.startsWith('briq-gesehen-') || k.startsWith('briq-intro')).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* privat */ }
 
   S.linien = [1, 2, 3].map((n) => ({ nr: n, name: 'Linie ' + n }));
   S.teams = Object.fromEntries(Object.entries(TEAMS).map(([id, t]) => [id, { name: t.name, linie: t.linie, benutzer: id }]));

@@ -278,3 +278,29 @@ nav .zahl{position:absolute;top:5px;right:calc(50% - 22px);min-width:18px;height
 .dlg .knopfleiste{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:12px 18px 18px;background:linear-gradient(180deg,rgba(18,22,36,0),#121624 30%)}
 .dlg ul+.knopfleiste{margin-top:-4px}
 @media (max-height:760px){.dlg-em{font-size:32px}.dlg h3{font-size:24px}.dlg li{font-size:14px;padding:8px 10px}.dlg{gap:10px;padding-top:16px}}
+
+/* Start ohne laufenden Lauf: Startkarte oben */
+.pill{white-space:nowrap}
+.startkarte{position:relative;overflow:hidden;border-radius:26px;padding:22px 18px 18px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;
+  background:radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--f) 45%,transparent),transparent 70%),var(--card);border:1px solid color-mix(in srgb,var(--f) 60%,transparent);
+  box-shadow:0 18px 44px -18px var(--f)}
+.startkarte .sk-em{font-size:48px;line-height:1;animation:schweb 3s ease-in-out infinite;animation-delay:var(--ph)}
+.startkarte .sk-t{font-size:32px;font-weight:800;font-style:italic;text-transform:uppercase;line-height:1}
+.startkarte .sk-u{font-size:14px;color:#d9dce6;margin-bottom:6px}
+.startkarte .warn,.startkarte .fehler{align-self:stretch;text-align:left}
+.letzter{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-radius:18px;background:var(--card);border:1px solid var(--edge)}
+.letzter b{display:block;font-size:28px;font-weight:800;line-height:1.1}
+.letzter>.small{text-align:right;white-space:nowrap}
+.link{background:none;border:0;color:var(--mut);font-size:14px;text-decoration:underline;text-underline-offset:3px;padding:8px;align-self:center}
+
+/* Einführung */
+.intro .dlg{align-items:center;text-align:center}
+.intro-bild{font-size:72px;line-height:1;margin-top:6px;filter:drop-shadow(0 8px 24px rgba(255,204,77,.35))}
+.intro-bild.neu{animation:hopp .5s cubic-bezier(.2,1.4,.4,1)}
+@keyframes hopp{from{transform:scale(.4);opacity:0}}
+.intro-text{margin:0;font-size:16px;line-height:1.5;color:#e2e4ec;max-width:34ch}
+.intro-wer{margin:0;padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.07);font-size:14px}
+.punkte{display:flex;gap:8px;justify-content:center;margin:4px 0}
+.punkte i{width:8px;height:8px;border-radius:4px;background:rgba(255,255,255,.25);transition:width .3s}
+.punkte i.an{width:24px;background:var(--wood)}
+.intro .knopfleiste{align-self:stretch}

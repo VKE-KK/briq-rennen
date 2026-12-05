@@ -12,7 +12,7 @@ import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 import { chStatus, teilnimmt, sieger, msVonZeit } from './challenge.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.6.1';
+export const VERSION = '1.7.0';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
@@ -42,7 +42,7 @@ const S = {
   screen: 'lade', tab: 'start', zeitraum: 'tag', modus: 'summe',
   user: null, team: null, admin: false, teams: {}, linien: [], laeufe: [], meinLetzter: null, rang: {}, challenges: [],
   fehler: '', loginFehler: '', bestaetigen: false, busy: false,
-  edit: null, meldung: '', neuZugang: null, leeren: false
+  edit: null, meldung: '', neuZugang: null, leeren: false, intro: null
 };
 let abos = [];
 
@@ -174,7 +174,7 @@ function meinLauf() {
   const pz = parseInt(platz, 10);
   if (pz === 1 && gezeigt.platz > 1 && rangZeilen('tag', 'summe')[0]?.wert > 0) konfetti();
   gezeigt.platz = Number.isNaN(pz) ? null : pz;
-  let kopf;
+  let kopf, letzter = '';
   if (l) {
     const i = laufInfo(l), briqs = l.briqs ?? 0;
     const mehr = gezeigt.lauf === l.id && briqs > gezeigt.briqs ? briqs - gezeigt.briqs : 0;
@@ -195,12 +195,15 @@ function meinLauf() {
       return chBanner() + kopf + ansporn() + fehlerZeile() + `<p class="small" style="text-align:center">Läuft bis ${uhr(msVon(l.endeGeplant))} Uhr. Der Lauf endet von selbst nach 8 h
       oder wenn ein anderes Team an ${esc(linienName(t.linie))} startet.</p>`;
     }
-  } else {
-    kopf = `<div class="card aus"><div class="status"><span class="pill">Startklar</span><span>${esc(linienName(t.linie))}</span></div>
-    ${ring(0, '<span class="num big">0</span><span>Briqs</span>')}<div class="split"><span>Noch kein Lauf</span><span>8:00 h</span></div></div>`;
+    letzter = `<div class="letzter"><div><span class="small">Letzter Lauf · ${grund} · ${datum(i.start)}</span>
+      <b class="num">${esc(briqs)} Briqs</b></div><span class="small">${komma(rate)} / h<br>${dauer(i.dauer)}</span></div>`;
   }
+  // Kein laufender Lauf: Start ganz oben, damit klar ist, was zu tun ist
   const warn = fremdAktiv ? `<p class="warn">An ${esc(linienName(t.linie))} läuft noch der Lauf von ${esc(fremd.teamName)}. Euer Start beendet ihn.</p>` : '';
-  return chBanner() + kopf + ansporn() + warn + fehlerZeile() + `<button class="btn los" data-a="fragen" ${S.busy ? 'disabled' : ''}>🏁 Lauf starten · 8 h</button>`;
+  return `<div class="startkarte" style="--f:${farbe(t.linie)}"><div class="sk-em" aria-hidden="true">🏁</div>
+    <b class="num sk-t">Bereit für euren Lauf?</b><span class="sk-u">8 Stunden · jeder Briq am Palettierer zählt für ${esc(t.name)}</span>
+    ${warn}${fehlerZeile()}<button class="btn los" data-a="fragen" ${S.busy ? 'disabled' : ''}>🏁 Lauf starten · 8 h</button></div>`
+    + chBanner() + ansporn() + letzter + `<button class="link" data-a="intro">❓ Wie funktioniert das Briq-Rennen?</button>`;
 }
 
 // Abfrage vor dem Start (Popup). Ein Lauf lässt sich nicht stoppen, deshalb erst nach Bestätigung.
@@ -316,6 +319,29 @@ function konfetti() {
     if (alter < DAUER) requestAnimationFrame(schritt); else c.remove();
   };
   requestAnimationFrame(schritt);
+}
+
+// ---------- Einführung beim ersten Öffnen (je Gerät einmal, über "Wie funktioniert …?" erneut) ----------
+
+const INTRO_KEY = 'briq-intro-1';
+const INTRO = [
+  ['🏁', 'Willkommen beim Briq-Rennen!', 'Alle Linien fahren gegeneinander. Jeder fertige Briq am Palettierer zählt für das Team, das gerade an der Linie läuft.'],
+  ['▶️', 'So startet ihr', 'Zu Schichtbeginn unter <b>Mein Lauf</b> auf <b>Lauf starten</b> tippen. Der Lauf dauert 8 Stunden und lässt sich nicht stoppen. Startet ein anderes Team an eurer Linie, endet euer Lauf.'],
+  ['📡', 'Live und Rangliste', 'Unter <b>Live</b> seht ihr alle Linien in Echtzeit, die Zielflagge ist der Monatsrekord. Die <b>Rangliste</b> zeigt Tag, Woche und Monat mit Siegerpodest.'],
+  ['⚡', 'Challenges', 'Ab und zu gibt es Sonder-Wettbewerbe, oft mit Preis. Neue Challenges kündigt die App mit einem Popup an. Viel Erfolg!']
+];
+let introZuletzt = null;
+const introGesehen = () => { try { return !!localStorage.getItem(INTRO_KEY); } catch (e) { return true; } };
+
+function intro() {
+  const i = S.intro, [em, titel, text] = INTRO[i], letzte = i === INTRO.length - 1, neu = introZuletzt !== i;
+  introZuletzt = i;
+  const wer = i === 0 && S.team ? `<p class="intro-wer">Ihr seid <b>${esc(S.team.name)}</b> an ${esc(linienName(S.team.linie))}.</p>` : '';
+  return `<div class="dlg-hg intro${introZuletzt === 0 && neu ? ' auf' : ''}"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+  <div class="intro-bild${neu ? ' neu' : ''}" aria-hidden="true">${em}</div><h3 id="dlg-t">${titel}</h3><p class="intro-text">${text}</p>${wer}
+  <div class="punkte" aria-label="Schritt ${i + 1} von ${INTRO.length}">${INTRO.map((_, k) => `<i class="${k === i ? 'an' : ''}"></i>`).join('')}</div>
+  <div class="zwei knopfleiste"><button class="btn out" data-a="intro-weg">${letzte ? 'Zurück' : 'Überspringen'}</button>
+  <button class="btn" data-a="intro-weiter">${letzte ? 'Los geht’s!' : 'Weiter'}</button></div></div></div>`;
 }
 
 // ---------- Challenges ----------
@@ -659,7 +685,7 @@ function render() {
   ${LOGO}<button class="ghost aus" data-a="abmelden" aria-label="Abmelden" title="Abmelden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg></button></div>
   <main class="${ein ? 'ein' : ''}">${S.tab === 'start' && !S.admin ? meinLauf() : S.tab === 'admin' && S.admin ? einstellungen() : S.tab === 'rang' ? rangliste() : S.tab === 'chall' ? challengesSeite() : live()}</main>
   <nav>${T.map(([v, ic, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}"><span class="ic" aria-hidden="true">${ic}</span>${l}${v === 'chall' && aktiveCh ? `<i class="zahl" aria-label="${aktiveCh} laufend">${aktiveCh}</i>` : ''}</button>`).join('')}</nav>
-  ${S.bestaetigen && S.team && S.tab === 'start' ? startDialog() : chPopup()}`;
+  ${S.team && S.intro == null && !introGesehen() ? ((S.intro = 0), '') : ''}${S.team && S.intro != null ? intro() : S.bestaetigen && S.team && S.tab === 'start' ? startDialog() : chPopup()}`;
   const m = app.querySelector('main'); if (m) m.scrollTop = scroll;
   for (const [id, v] of Object.entries(werte)) { const el = document.getElementById(id); if (el) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } }
   const chf = app.querySelector('#f-ch'); if (chf) chFormularAnpassen(chf);
@@ -711,6 +737,12 @@ app.addEventListener('click', (e) => {
   if (d.a === 'edit-zu') { S.edit = null; S.fehler = ''; }
   if (d.a === 'zugang-zu') S.neuZugang = null;
   if (d.a === 'pw-neu') { const el = document.getElementById(d.ziel); if (el) { el.value = passwortErzeugen(); bearbeitet.add(el.id); } return; }
+  if (d.a === 'intro') { S.intro = 0; introZuletzt = null; }
+  if (d.a === 'intro-weiter' || d.a === 'intro-weg') {
+    if (d.a === 'intro-weg' && S.intro === INTRO.length - 1) S.intro--;
+    else if (d.a === 'intro-weiter' && S.intro < INTRO.length - 1) S.intro++;
+    else { S.intro = null; try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) { /* privat */ } }
+  }
   if (d.a === 'ch-loeschen') { verwalten({ aktion: 'challengeLoeschen', id: d.id }, 'Challenge gelöscht.'); return; }
   if (d.a === 'ch-zu') { chGesehen(true); if (d.ziel) { S.tab = 'chall'; S.edit = null; } }
   if (d.a === 'team-loeschen') { verwalten({ aktion: 'teamLoeschen', uid: d.id }, 'Team gelöscht.'); return; }
@@ -738,4 +770,8 @@ setInterval(() => { const t = zeitraeume(new Date()).tag; if (t !== heute && S.u
 if (DEMO) demo = (await import(`./demo.js?v=${VERSION}`)).starte(S, render);
 
 // Escape schließt die Start-Abfrage
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.bestaetigen) { S.bestaetigen = false; render(); } });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (S.intro != null) { S.intro = null; try { localStorage.setItem(INTRO_KEY, '1'); } catch (x) { /* privat */ } render(); }
+  else if (S.bestaetigen) { S.bestaetigen = false; render(); }
+});
