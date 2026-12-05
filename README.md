@@ -67,6 +67,34 @@ Datenlogger an der Linie ──(je Briq ein Ereignis, HTTPS)──> Firestore �
    Beim ersten Mal fragt die CLI, ob sie die nötigen Google-Cloud-APIs einschalten darf: Ja. Der Zeitplan für
    `schliesseLaeufe` wird dabei automatisch angelegt.
 
+### Automatisch hochladen (GitHub Actions)
+
+Der Workflow `.github/workflows/firebase.yml` lädt bei jedem Push auf `main` die Firestore-Regeln und -Indizes hoch,
+mit der Variable `DEPLOY_FUNCTIONS = true` auch die Functions. Er läuft nie bei Pull Requests.
+
+Einmalig einrichten:
+1. Google-Cloud-Konsole, Projekt `briq-rennen` → **IAM und Verwaltung → Dienstkonten → Dienstkonto erstellen**.
+   Name: `github-deploy`. Rollen:
+   - *Firebase-Regeln-Administrator*
+   - *Cloud Datastore-Indexadministrator*
+   - *Firebase-Betrachter*
+   - *Service Usage-Nutzer*
+2. Im Dienstkonto → **Schlüssel → Schlüssel hinzufügen → JSON**. Die Datei wird heruntergeladen.
+3. GitHub → Settings → **Secrets and variables → Actions → New repository secret**:
+   Name `FIREBASE_SERVICE_ACCOUNT`, Inhalt = gesamter Text der JSON-Datei. Danach die Datei löschen.
+4. Actions → Workflow „Firebase“ → **Run workflow**.
+
+Für die Functions, erst mit Blaze-Tarif:
+- Dem Dienstkonto zusätzlich diese Rollen geben:
+  - *Cloud Functions-Administrator*
+  - *Dienstkontonutzer*
+  - *Cloud Scheduler-Administrator*
+  - *Artifact Registry-Administrator*
+  - *Cloud Build-Bearbeiter*
+  - *Eventarc-Administrator*
+  - *Pub/Sub-Administrator*
+- Unter Settings → Secrets and variables → Actions → **Variables** die Variable `DEPLOY_FUNCTIONS` mit dem Wert `true` anlegen.
+
 ### 3. Zugänge anlegen
 
 Einmalig anmelden: `gcloud auth application-default login` (Google Cloud CLI). Alternativ die Umgebungsvariable

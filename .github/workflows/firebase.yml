@@ -1,0 +1,48 @@
+# Lädt Firestore-Regeln und -Indizes (und, wenn eingeschaltet, die Cloud Functions) nach Firebase hoch.
+#
+# Läuft nur bei Pushes auf main und von Hand – nie bei Pull Requests, damit niemand von außen an das Secret kommt.
+# Benötigt:
+#   Secret   FIREBASE_SERVICE_ACCOUNT  Schlüssel (JSON) des Dienstkontos "github-deploy" (siehe README)
+#   Variable DEPLOY_FUNCTIONS = true    erst setzen, wenn der Blaze-Tarif aktiv ist und das Dienstkonto die Functions-Rollen hat
+name: Firebase
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'firebase.json'
+      - 'functions/**'
+      - '.github/workflows/firebase.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PROJEKT: briq-rennen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Regeln und Indizes
+        run: npx firebase deploy --only firestore --project "$PROJEKT" --non-interactive
+      - name: Functions
+        if: vars.DEPLOY_FUNCTIONS == 'true'
+        run: |
+          npm --prefix functions ci
+          npx firebase deploy --only functions --project "$PROJEKT" --non-interactive --force
