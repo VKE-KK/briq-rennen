@@ -6,6 +6,7 @@
 //   node admin.mjs --emulator team biber "Team Biber" 1
 //
 // Befehle:
+//   linie <nr> "<Anzeigename>"                      Linie anlegen/umbenennen (linien/{nr}), z. B. linie 4 "Linie 4"
 //   team <name> "<Anzeigename>" <linie> [passwort]   Team-Login anlegen/ändern + teams/{uid}
 //   ipc <linie> [passwort]                          IPC-Login ipc-linie<N> anlegen/ändern, Claim ipc=<N>
 //   passwort <name> [passwort]                      Passwort neu setzen
@@ -57,25 +58,37 @@ async function loginSetzen(name, passwort) {
   return { user, pw, mail };
 }
 
-const linieOk = (l) => {
+const linieNr = (l) => {
   const n = Number(l);
-  if (![1, 2, 3].includes(n)) throw new Error('Linie muss 1, 2 oder 3 sein.');
+  if (!Number.isInteger(n) || n < 1) throw new Error('Linie muss eine ganze Zahl ab 1 sein.');
+  return n;
+};
+const linieOk = async (l) => {
+  const n = linieNr(l);
+  const d = await db.doc(`linien/${n}`).get();
+  if (!d.exists || !d.get('name')) throw new Error(`Linie ${n} ist nicht angelegt (erst: linie ${n} "<Name>").`);
   return n;
 };
 
 const [befehl, ...rest] = args;
 try {
-  if (befehl === 'team') {
+  if (befehl === 'linie') {
+    const [nr, anzeige] = rest;
+    if (!nr || !anzeige) throw new Error('linie <nr> "<Anzeigename>"');
+    const n = linieNr(nr);
+    await db.doc(`linien/${n}`).set({ name: anzeige }, { merge: true });
+    console.log(`Linie ${n}: "${anzeige}"`);
+  } else if (befehl === 'team') {
     const [name, anzeige, linie, pw] = rest;
     if (!name || !anzeige || !linie) throw new Error('team <name> "<Anzeigename>" <linie> [passwort]');
-    const n = linieOk(linie);
+    const n = await linieOk(linie);
     const r = await loginSetzen(name, pw);
     await auth.setCustomUserClaims(r.user.uid, null);
     await db.doc(`teams/${r.user.uid}`).set({ name: anzeige, linie: n });
     console.log(`Team "${anzeige}" (Linie ${n}): Benutzername ${name.toLowerCase()}, Passwort ${r.pw}`);
   } else if (befehl === 'ipc') {
     const [linie, pw] = rest;
-    const n = linieOk(linie);
+    const n = await linieOk(linie);
     const r = await loginSetzen(`ipc-linie${n}`, pw);
     await auth.setCustomUserClaims(r.user.uid, { ipc: n });
     console.log(`IPC Linie ${n}: E-Mail ${r.mail}, Passwort ${r.pw}`);
@@ -92,6 +105,8 @@ try {
     await auth.deleteUser(user.uid);
     console.log(`${rest[0]} gelöscht.`);
   } else if (befehl === 'liste') {
+    const linien = await db.collection('linien').get();
+    for (const d of linien.docs) if (d.get('name')) console.log(`Linie ${d.id}: "${d.get('name')}"`);
     const teams = await db.collection('teams').get();
     const t = Object.fromEntries(teams.docs.map((d) => [d.id, d.data()]));
     const { users } = await auth.listUsers(1000);
@@ -101,7 +116,7 @@ try {
       console.log(`${u.email.padEnd(32)} ${info}`);
     }
   } else {
-    console.log('Befehle: team, ipc, passwort, loeschen, liste (Details im Kopf der Datei).');
+    console.log('Befehle: linie, team, ipc, passwort, loeschen, liste (Details im Kopf der Datei).');
   }
   process.exit(0);
 } catch (e) {

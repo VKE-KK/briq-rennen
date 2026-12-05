@@ -38,6 +38,7 @@ service cloud.firestore {
     match /briqs/{briqId} {
       allow create: if angemeldet()
         && request.auth.token.ipc is int
+        && exists(/databases/$(database)/documents/linien/$(string(request.auth.token.ipc)))
         && request.resource.data.keys().hasOnly(['linie', 'zeit'])
         && request.resource.data.linie == request.auth.token.ipc
         && request.resource.data.zeit is timestamp

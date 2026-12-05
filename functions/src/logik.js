@@ -31,7 +31,9 @@ async function teamVon(db, uid) {
   const s = await db.doc(`teams/${uid}`).get();
   if (!s.exists) throw new Fehler('permission-denied', 'Dieser Zugang ist keinem Team zugeordnet.');
   const t = s.data();
-  if (![1, 2, 3].includes(t.linie)) throw new Fehler('failed-precondition', 'Dem Team ist keine gültige Linie zugeordnet.');
+  if (!Number.isInteger(t.linie) || t.linie < 1) throw new Fehler('failed-precondition', 'Dem Team ist keine gültige Linie zugeordnet.');
+  const l = await db.doc(`linien/${t.linie}`).get();
+  if (!l.exists || !l.get('name')) throw new Fehler('failed-precondition', `Linie ${t.linie} ist nicht angelegt.`);
   return { uid, name: t.name ?? uid, linie: t.linie };
 }
 

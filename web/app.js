@@ -25,11 +25,14 @@ const callStart = httpsCallable(fn, 'starteLauf');
 const callStopp = httpsCallable(fn, 'stoppeLauf');
 
 const app = document.getElementById('app');
-const FARBE = { 1: 'var(--l1)', 2: 'var(--l2)', 3: 'var(--l3)' };
+const FARBEN = ['var(--l1)', 'var(--l2)', 'var(--l3)', 'var(--l4)', 'var(--l5)', 'var(--l6)'];
+// Farbe und Name einer Linie: aus der Sammlung "linien" (Reihenfolge nach Nummer)
+const farbe = (nr) => { const i = S.linien.findIndex((l) => l.nr === nr); return i < 0 ? 'var(--mut)' : FARBEN[i % FARBEN.length]; };
+const linienName = (nr) => S.linien.find((l) => l.nr === nr)?.name ?? `Linie ${nr}`;
 
 const S = {
   screen: 'lade', tab: 'start', zeitraum: 'tag', modus: 'summe',
-  user: null, team: null, teams: {}, laeufe: [], meinLetzter: null, rang: {},
+  user: null, team: null, teams: {}, linien: [], laeufe: [], meinLetzter: null, rang: {},
   fehler: '', loginFehler: '', bestaetigen: false, busy: false
 };
 let abos = [];
@@ -59,6 +62,11 @@ function abmeldenAbos() { abos.forEach((u) => u()); abos = []; }
 function abonnieren(uid) {
   abmeldenAbos();
   const fehler = (e) => { S.fehler = 'Daten konnten nicht geladen werden (' + e.code + ').'; render(); };
+  abos.push(onSnapshot(collection(db, 'linien'), (q) => {
+    S.linien = q.docs.filter((d) => d.get('name')).map((d) => ({ nr: Number(d.id), name: d.get('name') }))
+      .filter((l) => Number.isInteger(l.nr)).sort((a, b) => a.nr - b.nr);
+    render();
+  }, fehler));
   abos.push(onSnapshot(collection(db, 'teams'), (q) => {
     S.teams = {}; q.forEach((d) => { S.teams[d.id] = d.data(); }); render();
   }, fehler));
@@ -91,7 +99,7 @@ onAuthStateChanged(auth, (user) => {
 
 function login() {
   return `<div class="hero"><div class="chips" aria-hidden="true"><i style="background:var(--l1)"></i><i style="background:var(--l2)"></i><i style="background:var(--l3)"></i></div>
-  <h1 class="num">Briq-Rennen</h1><p>Drei Linien, ein Rennen. Wer bringt in 8 Stunden die meisten Briqs aufs Band?</p></div>
+  <h1 class="num">Briq-Rennen</h1><p>Alle Linien, ein Rennen. Wer bringt in 8 Stunden die meisten Briqs aufs Band?</p></div>
   <form id="login" novalidate>
   <div><label for="u">Team-Benutzername</label><input id="u" name="u" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
   <div><label for="pw">Passwort</label><input id="pw" name="pw" type="password" autocomplete="current-password" required></div>
@@ -110,8 +118,8 @@ function meinLauf() {
     const rate = i.dauer > 60000 ? l.briqs / (i.dauer / 3600000) : 0;
     const status = i.aktiv ? 'Lauf läuft · Start ' + uhr(i.start)
       : 'Letzter Lauf · ' + ({ stopp: 'gestoppt', abgeloest: 'abgelöst', '8h': 'nach 8 h beendet' }[l.grund] ?? 'beendet') + ' · Start ' + uhr(i.start);
-    kopf = `<div class="card${i.aktiv ? '' : ' aus'}" style="background:${FARBE[t.linie]}"><span style="font-size:14px;font-weight:600">${status}</span>
-    <span class="num big">${esc(l.briqs ?? 0)}</span><span>Briqs am Palettierer</span>
+    kopf = `<div class="card${i.aktiv ? '' : ' aus'}" style="background:${farbe(t.linie)}"><span style="font-size:14px;font-weight:600">${status}</span>
+    <span class="num big">${esc(l.briqs ?? 0)}</span><span>Briqs</span>
     <div class="track"><i style="width:${Math.round(Math.min(i.dauer, LAUFDAUER_MS) / LAUFDAUER_MS * 100)}%"></i></div>
     <div class="split"><span>Gelaufen ${dauer(i.dauer)}</span><span>Rest ${dauer(i.rest)}</span></div></div>
     <div class="kpis"><div><b class="num">${komma(rate)}</b><span>Briqs / h</span></div>
@@ -122,9 +130,9 @@ function meinLauf() {
       <p class="small">Nach 8 h endet der Lauf von selbst, auch ohne Stopp.</p>`;
     }
   } else {
-    kopf = `<div class="card aus"><span style="font-size:14px;font-weight:600">Noch kein Lauf</span><span class="num big">0</span><span>Briqs am Palettierer</span></div>`;
+    kopf = `<div class="card aus"><span style="font-size:14px;font-weight:600">Noch kein Lauf</span><span class="num big">0</span><span>Briqs</span></div>`;
   }
-  const warn = fremdAktiv ? `<p class="warn">An Linie ${esc(t.linie)} läuft noch der Lauf von ${esc(fremd.teamName)}. Dein Start beendet ihn.</p>` : '';
+  const warn = fremdAktiv ? `<p class="warn">An ${esc(linienName(t.linie))} läuft noch der Lauf von ${esc(fremd.teamName)}. Dein Start beendet ihn.</p>` : '';
   const knopf = S.bestaetigen
     ? `<div class="zwei"><button class="btn out" data-a="abbrechen">Abbrechen</button><button class="btn" data-a="start" ${S.busy ? 'disabled' : ''}>Ja, starten</button></div>`
     : `<button class="btn" data-a="${fremdAktiv ? 'fragen' : 'start'}" ${S.busy ? 'disabled' : ''}>Lauf starten (8 h)</button>`;
@@ -136,12 +144,13 @@ function fehlerZeile() { return S.fehler ? `<p class="fehler" role="alert">${esc
 function live() {
   const je = letzterJeLinie();
   const max = Math.max(1, ...Object.values(je).map((l) => l.briqs ?? 0));
-  return `<h2 class="num">Jetzt auf den Linien</h2>` + [1, 2, 3].map((n) => {
+  if (!S.linien.length) return `<h2 class="num">Jetzt auf den Linien</h2><p class="small">Noch keine Linien angelegt.</p>`;
+  return `<h2 class="num">Jetzt auf den Linien</h2>` + S.linien.map(({ nr: n, name }) => {
     const l = je[n];
-    if (!l) return `<div class="ln"><span style="font-weight:600"><span class="dot" style="background:${FARBE[n]}"></span>Linie ${n}</span><span class="small">Noch kein Lauf.</span></div>`;
+    if (!l) return `<div class="ln"><span style="font-weight:600"><span class="dot" style="background:${farbe(n)}"></span>${esc(name)}</span><span class="small">Noch kein Lauf.</span></div>`;
     const i = laufInfo(l);
-    return `<div class="ln"><div class="row"><span style="font-weight:600"><span class="dot" style="background:${FARBE[n]}"></span>Linie ${n} · ${esc(l.teamName)}</span><span class="num" style="font-size:30px;font-weight:700">${esc(l.briqs ?? 0)}</span></div>
-    <div class="bar"><i style="width:${Math.round((l.briqs ?? 0) / max * 100)}%;background:${FARBE[n]}"></i></div>
+    return `<div class="ln"><div class="row"><span style="font-weight:600"><span class="dot" style="background:${farbe(n)}"></span>${esc(name)} · ${esc(l.teamName)}</span><span class="num" style="font-size:30px;font-weight:700">${esc(l.briqs ?? 0)}</span></div>
+    <div class="bar"><i style="width:${Math.round((l.briqs ?? 0) / max * 100)}%;background:${farbe(n)}"></i></div>
     <span class="small">${i.aktiv ? 'Läuft seit ' + dauer(i.dauer) + ', noch ' + dauer(i.rest) : 'Kein laufender Lauf · letzter: ' + dauer(i.dauer)} · Start ${uhr(i.start)}</span></div>`;
   }).join('');
 }
@@ -173,8 +182,8 @@ function rangliste() {
   <div class="mode">${M.map(([v, l]) => `<button data-m="${v}" aria-pressed="${S.modus === v}">${l}</button>`).join('')}</div>
   <p class="small">${S.modus === 'summe' ? `Alle Briqs der Läufe, die ${titel} gestartet wurden. Laufende Läufe zählen live mit.` : `Der beste einzelne Lauf (höchstens 8 h), ${titel} gestartet.`}</p>
   ${z.length ? z.map((r, i) => `<div class="rk${r.id === S.team.uid ? ' me' : ''}"><span class="num p">${i + 1}</span>
-  <div class="t"><span style="font-weight:600">${esc(r.name)} <span style="font-weight:400;color:var(--mut)">· Linie ${esc(r.linie ?? '?')}</span></span>
-  <div class="bar"><i style="width:${Math.round(r.wert / top * 100)}%;background:${FARBE[r.linie] ?? 'var(--mut)'}"></i></div></div>
+  <div class="t"><span style="font-weight:600">${esc(r.name)} <span style="font-weight:400;color:var(--mut)">· ${esc(r.linie != null ? linienName(r.linie) : '?')}</span></span>
+  <div class="bar"><i style="width:${Math.round(r.wert / top * 100)}%;background:${farbe(r.linie)}"></i></div></div>
   <span class="num v">${esc(r.wert)}</span></div>`).join('') : '<p class="small">Noch keine Teams.</p>'}`;
 }
 
@@ -190,7 +199,7 @@ function render() {
   }
   const scroll = app.querySelector('main')?.scrollTop ?? 0;
   const T = [['start', 'Mein Lauf'], ['live', 'Live'], ['rang', 'Rangliste']];
-  app.innerHTML = `<div class="top"><div><b class="num">${esc(S.team.name)}</b><span class="small">Linie ${esc(S.team.linie)}${EMU ? ' · Emulator' : ''}</span></div>
+  app.innerHTML = `<div class="top"><div><b class="num">${esc(S.team.name)}</b><span class="small">${esc(linienName(S.team.linie))}${EMU ? ' · Emulator' : ''}</span></div>
   <button class="ghost" data-a="abmelden">Abmelden</button></div>
   <main>${S.tab === 'start' ? meinLauf() : S.tab === 'live' ? live() : rangliste()}</main>
   <nav>${T.map(([v, l]) => `<button data-t="${v}" aria-pressed="${S.tab === v}">${l}</button>`).join('')}</nav>`;

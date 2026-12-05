@@ -76,18 +76,24 @@ const T = {};
 before(async () => {
   await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${P}/databases/(default)/documents`, { method: 'DELETE' });
   await fetch(`${AUTH}/emulator/v1/projects/${P}/accounts`, { method: 'DELETE' });
+  await db.doc('linien/1').set({ name: 'Linie 1' });
+  await db.doc('linien/2').set({ name: 'Linie 2' });
   T.biber = await nutzer('biber@briq-rennen.local', null, { name: 'Team Biber', linie: 1 });
   T.falke = await nutzer('falke@briq-rennen.local', null, { name: 'Team Falke', linie: 1 });
   T.eiche = await nutzer('eiche@briq-rennen.local', null, { name: 'Team Eiche', linie: 2 });
   await nutzer('ipc-linie1@briq-rennen.local', { ipc: 1 });
   await nutzer('ipc-linie2@briq-rennen.local', { ipc: 2 });
   await nutzer('fremd@briq-rennen.local');
+  T.ohneLinie = await nutzer('ohne@briq-rennen.local', null, { name: 'Team Ohne', linie: 7 });
+  await nutzer('ipc-linie7@briq-rennen.local', { ipc: 7 });
   T.tBiber = await login('biber@briq-rennen.local', 'geheim123');
   T.tFalke = await login('falke@briq-rennen.local', 'geheim123');
   T.tEiche = await login('eiche@briq-rennen.local', 'geheim123');
   T.ipc1 = await login('ipc-linie1@briq-rennen.local', 'geheim123');
   T.ipc2 = await login('ipc-linie2@briq-rennen.local', 'geheim123');
   T.fremd = await login('fremd@briq-rennen.local', 'geheim123');
+  T.tOhne = await login('ohne@briq-rennen.local', 'geheim123');
+  T.ipc7 = await login('ipc-linie7@briq-rennen.local', 'geheim123');
 });
 
 test('Zeiträume: App und Functions nutzen dieselbe Datei', () => {
@@ -113,6 +119,7 @@ test('Regeln: Briqs nur vom IPC der eigenen Linie', async () => {
   assert.equal((await briq(T.tBiber, 1)).status, 403, 'Team darf keine Briqs schreiben');
   assert.equal((await briq(T.fremd, 1)).status, 403, 'Login ohne Rolle');
   assert.equal((await briq(T.ipc1, 1, Date.now() + 3600e3)).status, 403, 'Zeit in der Zukunft');
+  assert.equal((await briq(T.ipc7, 7)).status, 403, 'Linie nicht angelegt');
   // doppelt senden: abgelehnt, nichts doppelt
   const id = `linie1_${String(Date.now() - 7200e3).padStart(13, '0')}_99999`;
   const body = JSON.stringify({ fields: { linie: { integerValue: '1' }, zeit: { timestampValue: new Date(Date.now() - 7200e3).toISOString() } } });
@@ -175,6 +182,9 @@ test('Ablauf: Start, Briqs, Ablösung, Stopp, Ranglisten', async () => {
   assert.equal((await briq(T.ipc1, 1)).status, 200);
   await warte(1500);
   assert.equal((await db.doc(`laeufe/${laufFalke}`).get()).get('briqs'), 2);
+
+  // Team einer nicht angelegten Linie kann nicht starten
+  assert.equal((await aufruf('starteLauf', T.tOhne)).error?.status, 'FAILED_PRECONDITION');
 
   // Login ohne Team kann nicht starten
   assert.equal((await aufruf('starteLauf', T.ipc1)).error?.status, 'PERMISSION_DENIED');

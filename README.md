@@ -25,7 +25,8 @@ Datenlogger an der Linie ──(je Briq ein Ereignis, HTTPS)──> Firestore �
 
 ### Regeln des Rennens
 
-- **Teams:** Jedes Team hat einen Login und ist fest einer Linie (1–3) zugeordnet.
+- **Linien:** stehen nur in Firestore (`linien/{nr}` mit `name`). Eine neue Linie ist ein neues Dokument, die App zeigt sie ohne Änderung.
+- **Teams:** Jedes Team hat einen Login und ist fest einer Linie zugeordnet.
 - **Laufzeit:** Ein Lauf dauert höchstens 8 h ab Start. Ein Stopp ist jederzeit möglich, nach 8 h endet der Lauf von selbst.
 - **Eine Linie, ein Lauf:** An jeder Linie läuft höchstens ein Lauf. Startet ein anderes Team derselben Linie, endet der
   laufende Lauf in diesem Moment („abgelöst“).
@@ -40,7 +41,7 @@ Datenlogger an der Linie ──(je Briq ein Ereignis, HTTPS)──> Firestore �
 | `teams/{uid}` | `name`, `linie` | `tools/admin.mjs` |
 | `briqs/{linie<N>_<ms>_<nr>}` | `linie`, `zeit` | IPC der Linie (nur anlegen) |
 | `laeufe/{id}` | Team, Linie, `start`, `endeGeplant`, `ende`, `grund`, `briqs`, Zeiträume | Functions |
-| `linien/{1..3}` | aktiver Lauf | Functions |
+| `linien/{nr}` | `name` (Anzeige); dazu der aktive Lauf | `name`: `tools/admin.mjs` bzw. Konsole; Lauf: Functions |
 | `rangliste/{tag-…\|woche-…\|monat-…}` | je Team `summe`, `best`, `laeufe` | Functions |
 
 ## Einrichtung
@@ -95,7 +96,16 @@ Für die Functions, erst mit Blaze-Tarif:
   - *Pub/Sub-Administrator*
 - Unter Settings → Secrets and variables → Actions → **Variables** die Variable `DEPLOY_FUNCTIONS` mit dem Wert `true` anlegen.
 
-### 3. Zugänge anlegen
+### 3. Linien und Zugänge anlegen
+
+**In der Firebase-Konsole**, ohne Skript:
+- **Linie:** Firestore → Sammlung `linien` → Dokument-ID = Nummer der Linie (`1`, `2`, …) → Feld `name` (string), z. B. `Linie 1`.
+  Die App zeigt alle Linien mit `name`, sortiert nach Nummer.
+- **Team:** Authentication → Nutzer hinzufügen (`<name>@briq-rennen.local` + Passwort), dann in Firestore → Sammlung `teams`
+  → Dokument-ID = UID des Nutzers → Felder `name` (string) und `linie` (number).
+- **IPC-Zugänge** gehen nur per Skript, weil die Linie als Custom Claim am Login hängt.
+
+**Per Skript:**
 
 Einmalig anmelden: `gcloud auth application-default login` (Google Cloud CLI). Alternativ die Umgebungsvariable
 `GOOGLE_APPLICATION_CREDENTIALS` auf einen Dienstkonto-Schlüssel setzen. Der Schlüssel gehört **nie** ins Repository.
@@ -103,6 +113,7 @@ Einmalig anmelden: `gcloud auth application-default login` (Google Cloud CLI). A
 ```
 cd tools
 npm install
+node admin.mjs --projekt <projekt-id> linie 1 "Linie 1"
 node admin.mjs --projekt <projekt-id> team biber "Team Biber" 1
 node admin.mjs --projekt <projekt-id> ipc 1
 node admin.mjs --projekt <projekt-id> liste
@@ -156,6 +167,7 @@ Mit laufenden Emulatoren:
 
 ```
 cd tools && npm install
+node admin.mjs --emulator linie 1 "Linie 1"
 node admin.mjs --emulator team biber "Team Biber" 1 biber123
 node admin.mjs --emulator ipc 1 ipc1pass
 node briq-sender.mjs --emulator --linie 1 --passwort ipc1pass --anzahl 10 --abstand 5

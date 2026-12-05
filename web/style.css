@@ -1,6 +1,6 @@
-/* Briq-Rennen – Anzeigetafel eines Rennens im Holzton der Briqs.
-   Linienfarben: 1 blau, 2 orange, 3 violett. Barlow Condensed für Zahlen, Inter für Text. */
-:root{--bg:#fff;--ink:#1b1b1f;--mut:#5b5750;--line:#e7e3dc;--soft:#f0ede8;--hi:#fbf1e2;--wood:#d9a35f;--l1:#2457d6;--l2:#e0661b;--l3:#8a3ad8}
+/* Briq-Rennen – Anzeigetafel eines Rennens im Holzton.
+   Linienfarben der Reihe nach aus --l1 … --l6. Barlow Condensed für Zahlen, Inter für Text. */
+:root{--bg:#fff;--ink:#1b1b1f;--mut:#5b5750;--line:#e7e3dc;--soft:#f0ede8;--hi:#fbf1e2;--wood:#d9a35f;--l1:#2457d6;--l2:#e0661b;--l3:#8a3ad8;--l4:#0f8a7a;--l5:#c2367a;--l6:#6b7a12}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:#e9e5de;color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
