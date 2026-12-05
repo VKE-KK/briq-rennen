@@ -173,6 +173,12 @@ Die App zeigt ihre Version auf der Anmeldeseite und oben unter dem Namen („v1.
 
 Ein Test prüft, dass beide übereinstimmen. Das `?v=` sorgt dafür, dass Browser die neue Version laden statt einer alten aus dem Zwischenspeicher.
 
+## Demo
+
+Mit `?demo` am Link (z. B. `…/web/?demo`) läuft die App ohne Firebase mit erfundenen Linien, Teams und Läufen
+(`web/demo.js`). Anmelden mit biber, falke, eiche, hobel, fuchs oder wolf, Passwort egal. Die Briqs kommen
+beschleunigt, nichts wird gespeichert. Einstellungen gibt es in der Demo nicht.
+
 ## Entwicklung und Test
 
 Voraussetzungen: Node 22 und Java 21 für die Firebase-Emulatoren.

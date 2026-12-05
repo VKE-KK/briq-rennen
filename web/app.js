@@ -11,10 +11,13 @@ import { firebaseConfig, ANMELDE_DOMAIN, REGION } from './config.js';
 import { zeitraeume, LAUFDAUER_MS } from './zeitraum.js';
 
 // App-Version: bei jeder Änderung an der App hochzählen, auch in index.html (?v=…), Test prüft beides.
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 // Lokaler Test gegen den Firebase-Emulator: Seite mit ?emulator aufrufen.
 const EMU = new URLSearchParams(location.search).has('emulator');
+// Demo ohne Firebase (erfundene Daten, siehe demo.js): Seite mit ?demo aufrufen.
+const DEMO = new URLSearchParams(location.search).has('demo');
+let demo = null;
 const fb = initializeApp(EMU ? { apiKey: 'demo', projectId: 'demo-briq-rennen', appId: 'demo' } : firebaseConfig);
 const auth = getAuth(fb);
 const db = getFirestore(fb);
@@ -97,7 +100,7 @@ function abonnieren(uid, admin = false) {
   }
 }
 
-onAuthStateChanged(auth, async (user) => {
+if (!DEMO) onAuthStateChanged(auth, async (user) => {
   S.user = user; S.fehler = ''; S.bestaetigen = false; S.edit = null; S.meldung = ''; S.neuZugang = null;
   if (!user) { abmeldenAbos(); S.team = null; S.admin = false; S.screen = 'login'; render(); return; }
   try {
@@ -130,7 +133,8 @@ function login() {
   <div><label for="pw">Passwort</label><input id="pw" name="pw" type="password" autocomplete="current-password" required></div>
   ${S.loginFehler ? `<p class="fehler" role="alert">${esc(S.loginFehler)}</p>` : ''}
   <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Anmelden …' : 'Anmelden'}</button>
-  <p class="small">Zugänge vergibt die Betreuung des Rennens. ${EMU ? 'Testbetrieb mit dem Firebase-Emulator.' : ''}</p></form>
+  <p class="small">${DEMO ? '<b>Demo:</b> Benutzer biber, falke, eiche, hobel, fuchs oder wolf, Passwort egal. Alle Daten sind erfunden, die Briqs kommen schneller als in echt.'
+    : 'Zugänge vergibt die Betreuung des Rennens.'} ${EMU ? 'Testbetrieb mit dem Firebase-Emulator.' : ''}</p></form>
   <div class="fuss"><p class="small version">Version ${VERSION}</p></div>`;
 }
 
@@ -434,7 +438,7 @@ function render() {
   const abz = S.admin ? '<span class="ava" style="background:linear-gradient(135deg,#ffe08a,#d98327);color:#1a1207">⚙</span>' : ava(S.team.name, S.team.linie);
   const ansicht = [S.admin, S.tab, S.zeitraum, S.modus].join('|'), ein = ansicht !== letzteAnsicht;
   letzteAnsicht = ansicht;
-  app.innerHTML = `<div class="top"><div class="zeile">${LOGO}<span class="small">v${VERSION}${EMU ? ' · Emulator' : ''}</span></div>
+  app.innerHTML = `<div class="top"><div class="zeile">${LOGO}<span class="small">v${VERSION}${EMU ? ' · Emulator' : ''}${DEMO ? ' · Demo' : ''}</span></div>
   <div class="zeile"><div class="wer">${abz}<div><b class="num">${esc(kopfName)}</b><span class="small">${esc(kopfInfo)}</span></div></div>
   <button class="ghost" data-a="abmelden">Abmelden</button></div></div>
   <main class="${ein ? 'ein' : ''}">${S.tab === 'start' && !S.admin ? meinLauf() : S.tab === 'admin' && S.admin ? einstellungen() : S.tab === 'rang' ? rangliste() : live()}</main>
@@ -458,6 +462,10 @@ app.addEventListener('submit', async (e) => {
   if (e.target.id !== 'login') { if (!S.busy) einstellungAbsenden(e.target); return; }
   const f = e.target, u = f.u.value.trim().toLowerCase(), pw = f.pw.value;
   if (!u || !pw) { S.loginFehler = 'Bitte Benutzername und Passwort eingeben.'; render(); return; }
+  if (DEMO) {
+    S.loginFehler = demo?.anmelden(u) ? '' : 'Demo-Benutzer: biber, falke, eiche, hobel, fuchs oder wolf.';
+    render(); return;
+  }
   S.busy = true; S.loginFehler = ''; render();
   try {
     await signInWithEmailAndPassword(auth, u.includes('@') ? u : `${u}@${ANMELDE_DOMAIN}`, pw);
@@ -491,11 +499,11 @@ app.addEventListener('click', (e) => {
   }
   if (d.z) S.zeitraum = d.z;
   if (d.m) S.modus = d.m;
-  if (d.a === 'abmelden') { signOut(auth); return; }
+  if (d.a === 'abmelden') { if (DEMO) demo?.abmelden(); else { signOut(auth); return; } }
   if (d.a === 'fragen') S.bestaetigen = true;
   if (d.a === 'abbrechen') S.bestaetigen = false;
-  if (d.a === 'start') { aufruf(() => callStart(), true); return; }
-  if (d.a === 'stopp') { aufruf(() => callStopp()); return; }
+  if (d.a === 'start') { aufruf(() => (DEMO ? demo.start() : callStart()), true); return; }
+  if (d.a === 'stopp') { aufruf(() => (DEMO ? demo.stopp() : callStopp())); return; }
   render();
 });
 
@@ -504,3 +512,5 @@ setInterval(() => { if (S.screen === 'app' && S.tab !== 'admin' && !gedrueckt &&
 // Nach Mitternacht die neuen Zeiträume abonnieren
 let heute = zeitraeume(new Date()).tag;
 setInterval(() => { const t = zeitraeume(new Date()).tag; if (t !== heute && S.user) { heute = t; abonnieren(S.user.uid, S.admin); } }, 60000);
+
+if (DEMO) demo = (await import(`./demo.js?v=${VERSION}`)).starte(S, render);
